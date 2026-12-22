@@ -5,7 +5,7 @@ Dim lf As Integer
 Dim asmT As String
 Dim gS As Double
 Dim oriK As Collection
-Const ROOT = "C:\Ushma\"
+Const ROOT = "C:\BrazeCore\"
 Const TP = "C:\ProgramData\SolidWorks\SOLIDWORKS 2026\templates\Part.prtdot"
 Const TA = "C:\ProgramData\SolidWorks\SOLIDWORKS 2026\templates\Assembly.asmdot"
 Const TD = "C:\ProgramData\SolidWorks\SOLIDWORKS 2026\templates\Drawing.drwdot"
@@ -93,7 +93,7 @@ Sub Fin(num As String, desc As String, mat As String, r As Double, g As Double, 
     Prop "Material", Chr(34) & "SW-Material@" & num & ".SLDPRT" & Chr(34)
     Prop "Mass", Chr(34) & "SW-Mass@" & num & ".SLDPRT" & Chr(34)
     Prop "DrawnBy", "Hemavardhan Juvvi"
-    Prop "Project", "Ushma compact plate-fin heat exchanger"
+    Prop "Project", "BrazeCore compact plate-fin heat exchanger"
     col = Part.MaterialPropertyValues
     col(0) = r: col(1) = g: col(2) = b: col(3) = 0.8: col(4) = 1: col(5) = 0.4: col(6) = 0.3: col(7) = 0: col(8) = 0
     Part.MaterialPropertyValues = col
@@ -195,7 +195,7 @@ Sub EndAsm(num As String, desc As String)
     Prop "PartNo", num
     Prop "Description", desc
     Prop "DrawnBy", "Hemavardhan Juvvi"
-    Prop "Project", "Ushma compact plate-fin heat exchanger"
+    Prop "Project", "BrazeCore compact plate-fin heat exchanger"
     Part.ForceRebuild3 False
     Part.ShowNamedView2 "*Isometric", 7
     Part.ViewZoomtofit2
@@ -305,7 +305,7 @@ Sub main()
     M b, "Top Plane", co, "STACK": M b, "Right Plane", Nothing, "Right Plane": M b, "Front Plane", co, "EDGE_ZP"
     Set b = C("USH-110", "", "Z", 0, 0, 0.042)
     M b, "Top Plane", co, "Top Plane": M b, "Right Plane", Nothing, "Right Plane": M b, "Front Plane", co, "EDGE_ZP"
-    EndAsm "USH-400", "Ushma plate-fin heat exchanger"
+    EndAsm "USH-400", "BrazeCore plate-fin heat exchanger"
     swApp.CloseAllDocuments True
     L "done"
     Exit Sub

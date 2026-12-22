@@ -1,4 +1,4 @@
-# Ushma
+# BrazeCore
 
 A compact plate-fin heat exchanger, taken from a problem statement through thermal sizing and strength checks to a full SOLIDWORKS assembly and a drawing set.
 

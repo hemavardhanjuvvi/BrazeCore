@@ -1,4 +1,4 @@
-"""Thermal and hydraulic rating of the Ushma plate-fin cooler.
+"""Thermal and hydraulic rating of the BrazeCore plate-fin cooler.
 
 Cross-flow, both fluids unmixed, offset strip fins on both sides.
 j and f: Manglik and Bergles (1995). Rating: effectiveness-NTU.
