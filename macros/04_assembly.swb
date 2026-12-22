@@ -1,0 +1,314 @@
+Dim swApp As Object
+Dim Part As Object
+Dim boolstatus As Boolean
+Dim lf As Integer
+Dim asmT As String
+Dim gS As Double
+Dim oriK As Collection
+Const ROOT = "C:\Ushma\"
+Const TP = "C:\ProgramData\SolidWorks\SOLIDWORKS 2026\templates\Part.prtdot"
+Const TA = "C:\ProgramData\SolidWorks\SOLIDWORKS 2026\templates\Assembly.asmdot"
+Const TD = "C:\ProgramData\SolidWorks\SOLIDWORKS 2026\templates\Drawing.drwdot"
+
+Sub L(s As String)
+    lf = FreeFile
+    Open ROOT & "macros\log.txt" For Append As #lf
+    Print #lf, Format(Now, "hh:nn:ss") & " " & s
+    Close #lf
+End Sub
+
+Sub NewPart()
+    Set Part = swApp.NewDocument(TP, 0, 0, 0)
+    Part.Extension.SetUserPreferenceInteger 263, 0, 5
+End Sub
+
+Sub Sk(pl As String)
+    Part.ClearSelection2 True
+    boolstatus = Part.Extension.SelectByID2(pl, "PLANE", 0, 0, 0, False, 0, Nothing, 0)
+    If Not boolstatus Then L "  ! plane not found " & pl
+    Part.SketchManager.InsertSketch True
+    Part.ClearSelection2 True
+End Sub
+
+Sub Def()
+    ' relate and dimension the open sketch to the origin until fully defined
+    Dim r As Long
+    Part.ClearSelection2 True
+    boolstatus = Part.Extension.SelectByID2("Point1@Origin", "EXTSKETCHPOINT", 0, 0, 0, True, 6, Nothing, 0)
+    r = Part.SketchManager.FullyDefineSketch(True, True, 1023, True, 1, Nothing, 1, Nothing, 1, 1)
+    L "  sketch state " & Part.SketchManager.ActiveSketch.GetConstrainedStatus & " (3 = fully defined), call " & r
+    Part.ClearSelection2 True
+End Sub
+
+Function Ext(d As Double, Optional t As Long = 0, Optional rev As Boolean = False, Optional so As Double = 0, Optional flipso As Boolean = False) As Object
+    Dim t0 As Long
+    If so <> 0 Then t0 = 3 Else t0 = 0
+    Set Ext = Part.FeatureManager.FeatureExtrusion3(True, False, rev, t, 0, d, 0, False, False, False, False, 0, 0, False, False, False, False, True, True, True, t0, so, flipso)
+    If Ext Is Nothing Then L "  ! extrude failed"
+End Function
+
+Function Cut(d As Double, Optional t As Long = 0, Optional rev As Boolean = False) As Object
+    Set Cut = Part.FeatureManager.FeatureCut4(True, False, rev, t, 0, d, 0, False, False, False, False, 0, 0, False, False, False, False, False, True, True, True, True, False, 0, 0, False, False)
+    If Cut Is Nothing Then L "  ! cut failed"
+End Function
+
+Sub Pl(base As String, d As Double, nm As String)
+    ' offset plane; negative d goes to the other side
+    Dim f As Object, c As Long
+    Part.ClearSelection2 True
+    boolstatus = Part.Extension.SelectByID2(base, "PLANE", 0, 0, 0, False, 0, Nothing, 0)
+    c = 8
+    If d < 0 Then c = 8 + 256
+    Set f = Part.FeatureManager.InsertRefPlane(c, Abs(d), 0, 0, 0, 0)
+    If f Is Nothing Then
+        L "  ! plane failed " & nm
+    Else
+        f.Name = nm
+    End If
+    Part.ClearSelection2 True
+End Sub
+
+Sub Prop(n As String, v As String)
+    Part.Extension.CustomPropertyManager("").Add3 n, 30, v, 2
+End Sub
+
+Sub HidePl()
+    Dim f As Object
+    Set f = Part.FirstFeature
+    Do While Not f Is Nothing
+        If f.GetTypeName2 = "RefPlane" Or f.GetTypeName2 = "RefAxis" Then
+            f.Select2 False, 0
+            Part.BlankRefGeom
+        End If
+        Set f = f.GetNextFeature
+    Loop
+    Part.ClearSelection2 True
+End Sub
+
+Sub Fin(num As String, desc As String, mat As String, r As Double, g As Double, b As Double)
+    Dim v As Variant, e As Long, w As Long, m As Object, db As String, col As Variant
+    Part.SetMaterialPropertyName2 "", "SOLIDWORKS Materials", mat
+    Prop "PartNo", num
+    Prop "Description", desc
+    Prop "Material", Chr(34) & "SW-Material@" & num & ".SLDPRT" & Chr(34)
+    Prop "Mass", Chr(34) & "SW-Mass@" & num & ".SLDPRT" & Chr(34)
+    Prop "DrawnBy", "Hemavardhan Juvvi"
+    Prop "Project", "Ushma compact plate-fin heat exchanger"
+    col = Part.MaterialPropertyValues
+    col(0) = r: col(1) = g: col(2) = b: col(3) = 0.8: col(4) = 1: col(5) = 0.4: col(6) = 0.3: col(7) = 0: col(8) = 0
+    Part.MaterialPropertyValues = col
+    HidePl
+    Part.ForceRebuild3 False
+    Part.ShowNamedView2 "*Isometric", 7
+    Part.ViewZoomtofit2
+    Set m = Part.Extension.CreateMassProperty
+    ' reading the material and density makes SOLIDWORKS apply them before the mass is read
+    Dim nm As String, rho As Double
+    nm = Part.GetMaterialPropertyName2("", db)
+    rho = Part.GetUserPreferenceDoubleValue(7)
+    rho = m.Density
+    v = Part.GetPartBox(True)
+    L num & " mat=" & Part.GetMaterialPropertyName2("", db) & " vol_mm3=" & Format(m.Volume * 1000000000#, "0.000") & " mass_g=" & Format(m.Mass * 1000, "0.00") & " box_mm=" & Format((v(3) - v(0)) * 1000, "0.00") & "x" & Format((v(4) - v(1)) * 1000, "0.00") & "x" & Format((v(5) - v(2)) * 1000, "0.00") & " from " & Format(v(0) * 1000, "0.0") & "," & Format(v(1) * 1000, "0.0") & "," & Format(v(2) * 1000, "0.0")
+    boolstatus = Part.Extension.SaveAs(ROOT & "solidworks\" & num & ".SLDPRT", 0, 1, Nothing, e, w)
+    L "  saved " & boolstatus & " err " & e & " warn " & w
+End Sub
+
+Sub Plate(num As String, desc As String, x As Double, z As Double, t As Double, mat As String)
+    NewPart
+    Sk "Top Plane"
+    Part.SketchManager.CreateCenterRectangle 0, 0, 0, x / 2, z / 2, 0
+    Def
+    Ext(t).Name = "Plate"
+    Pl "Top Plane", t, "STACK"
+    Pl "Right Plane", x / 2, "END_XP"
+    Pl "Right Plane", -x / 2, "END_XN"
+    Pl "Front Plane", z / 2, "EDGE_ZP"
+    Pl "Front Plane", -z / 2, "EDGE_ZN"
+    Fin num, desc, mat, IIf(t > 0.002, 0.85, 0.75), IIf(t > 0.002, 0.86, 0.76), IIf(t > 0.002, 0.88, 0.78)
+End Sub
+
+
+Function C(num As String, cfg As String, orient As String, x As Double, y As Double, z As Double) As Object
+    ' insert and place a component. orient: "I" as modelled, "Y" or "Z" turned 180 deg about that axis
+    Dim a(15) As Double, va As Variant, k As Object, ext As String, mu As Object, i As Long
+    ext = ".SLDPRT": If Val(Mid(num, 5)) >= 200 Then ext = ".SLDASM"
+    Set k = Part.AddComponent5(ROOT & "solidworks\" & num & ext, 0, "", (cfg <> ""), cfg, x, y, z)
+    If k Is Nothing Then L "  ! could not insert " & num
+    a(0) = 1: a(4) = 1: a(8) = 1
+    If orient = "Y" Then a(0) = -1: a(8) = -1
+    If orient = "Z" Then a(0) = -1: a(4) = -1
+    a(9) = x: a(10) = y: a(11) = z: a(12) = 1
+    Set mu = swApp.GetMathUtility
+    Part.ClearSelection2 True
+    k.Select4 False, Nothing, False
+    Part.UnfixComponent
+    va = a
+    k.Transform2 = mu.CreateTransform((va))
+    Part.ClearSelection2 True
+    oriK.Add orient, k.Name2
+    Set C = k
+End Function
+
+Function Sgn3(o As String, p As String) As Long
+    ' which way a plane's normal points after the component is turned
+    Dim ax As String
+    Select Case p
+        Case "Top Plane", "STACK", "MID", "PORT_CL", "PLUG_CL": ax = "y"
+        Case "Front Plane", "EDGE_ZP", "EDGE_ZN": ax = "z"
+        Case Else: ax = "x"
+    End Select
+    Sgn3 = 1
+    If o = "Y" And ax <> "y" Then Sgn3 = -1
+    If o = "Z" And ax <> "z" Then Sgn3 = -1
+End Function
+
+Sub M(k1 As Object, p1 As String, k2 As Object, p2 As String)
+    ' coincident mate between two planes; k2 = Nothing means a plane of this assembly
+    Dim e As Long, b1 As Boolean, b2 As Boolean, mt As Object
+    Part.ClearSelection2 True
+    b1 = Part.Extension.SelectByID2(p1 & "@" & k1.Name2 & "@" & asmT, "PLANE", 0, 0, 0, False, 1, Nothing, 0)
+    If k2 Is Nothing Then
+        b2 = Part.Extension.SelectByID2(p2, "PLANE", 0, 0, 0, True, 1, Nothing, 0)
+    Else
+        b2 = Part.Extension.SelectByID2(p2 & "@" & k2.Name2 & "@" & asmT, "PLANE", 0, 0, 0, True, 1, Nothing, 0)
+    End If
+    Dim al As Long, o2 As String
+    o2 = "I": If Not k2 Is Nothing Then o2 = oriK(k2.Name2)
+    al = 0: If Sgn3(oriK(k1.Name2), p1) <> Sgn3(o2, p2) Then al = 1
+    Set mt = Part.AddMate5(0, al, False, 0, 0, 0, 0, 0, 0, 0, 0, False, False, 0, e)
+    If mt Is Nothing Or Not b1 Or Not b2 Then L "  ! mate " & k1.Name2 & "." & p1 & " to " & p2 & " sel " & b1 & b2 & " err " & e
+    Part.ClearSelection2 True
+End Sub
+
+Sub NewAsm(num As String)
+    Dim e As Long, w As Long
+    Set Part = swApp.NewDocument(TA, 0, 0, 0)
+    Part.Extension.SetUserPreferenceInteger 263, 0, 5
+    boolstatus = Part.Extension.SaveAs(ROOT & "solidworks\" & num & ".SLDASM", 0, 1, Nothing, e, w)
+    asmT = num
+    Set oriK = New Collection
+    L "--- " & num & " created " & boolstatus
+End Sub
+
+Sub EndAsm(num As String, desc As String)
+    Dim e As Long, w As Long, m As Object, v As Variant, k As Variant, i As Long, t As Variant, st As String, idm As Object
+    Prop "PartNo", num
+    Prop "Description", desc
+    Prop "DrawnBy", "Hemavardhan Juvvi"
+    Prop "Project", "Ushma compact plate-fin heat exchanger"
+    Part.ForceRebuild3 False
+    Part.ShowNamedView2 "*Isometric", 7
+    Part.ViewZoomtofit2
+    k = Part.GetComponents(True)
+    For i = 0 To UBound(k)
+        t = k(i).Transform2.ArrayData
+        st = st & k(i).Name2 & " (" & Format(t(9) * 1000, "0.00") & "," & Format(t(10) * 1000, "0.00") & "," & Format(t(11) * 1000, "0.00") & ") axes " & Format(t(0), "0") & Format(t(4), "0") & Format(t(8), "0") & " dof " & k(i).GetConstrainedStatus & "; "
+    Next i
+    L st
+    Set m = Part.Extension.CreateMassProperty
+    v = Part.GetBox(0)
+    L num & " mass_g=" & Format(m.Mass * 1000, "0.00") & " vol_mm3=" & Format(m.Volume * 1000000000#, "0.0") & " box " & Format((v(3) - v(0)) * 1000, "0.00") & " x " & Format((v(4) - v(1)) * 1000, "0.00") & " x " & Format((v(5) - v(2)) * 1000, "0.00") & " parts " & Part.GetComponentCount(False)
+    Set idm = Part.InterferenceDetectionManager
+    idm.TreatCoincidenceAsInterference = False
+    idm.TreatSubAssembliesAsComponents = False
+    L "  interferences " & idm.GetInterferenceCount
+    idm.Done
+    boolstatus = Part.Save3(1, e, w)
+    L "  saved " & boolstatus & " err " & e & " warn " & w
+End Sub
+
+Sub OpenP(num As String)
+    Dim e As Long, w As Long, t As Long, ext As String
+    t = 1: ext = ".SLDPRT"
+    If Val(Mid(num, 5)) >= 200 Then t = 2: ext = ".SLDASM"
+    swApp.OpenDoc6 ROOT & "solidworks\" & num & ext, t, 1, "", e, w
+    If e <> 0 Then L "  ! open " & num & " " & e
+End Sub
+
+Sub Flat(k As Object)
+    M k, "Right Plane", Nothing, "Right Plane"
+    M k, "Front Plane", Nothing, "Front Plane"
+End Sub
+
+Sub main()
+    Dim i As Long, e As Long
+    Dim cf As Object, s1 As Object, s2 As Object, af As Object, b As Object, pb As Object, pt As Object, prev As Object, q As Object
+    Dim co As Object, t1 As Object, t2 As Object
+    Set swApp = Application.SldWorks
+    On Error GoTo bad
+    swApp.CloseAllDocuments True
+    For i = 101 To 110: OpenP "USH-" & i: Next i
+
+    ' ---------- one repeating cell: coolant layer, sheet, air layer, sheet
+    NewAsm "USH-200"
+    Pl "Top Plane", 0.0146, "STACK"
+    Set cf = C("USH-106", "Display", "I", 0, 0, 0)
+    M cf, "Top Plane", Nothing, "Top Plane": Flat cf
+    Set s1 = C("USH-102", "", "I", 0, 0.003, 0)
+    M s1, "Top Plane", cf, "STACK": Flat s1
+    Set b = C("USH-104", "", "I", 0, 0, 0.042)
+    M b, "Top Plane", Nothing, "Top Plane": M b, "Right Plane", Nothing, "Right Plane": M b, "Front Plane", s1, "EDGE_ZP"
+    Set b = C("USH-104", "", "Y", 0, 0, -0.042)
+    M b, "Top Plane", Nothing, "Top Plane": M b, "Right Plane", Nothing, "Right Plane": M b, "Front Plane", s1, "EDGE_ZN"
+    Set af = C("USH-105", "Display", "I", 0, 0.0038, 0)
+    M af, "Top Plane", s1, "STACK": Flat af
+    Set b = C("USH-103", "", "I", 0.15, 0.0038, 0)
+    M b, "Top Plane", s1, "STACK": M b, "Right Plane", s1, "END_XP": M b, "Front Plane", Nothing, "Front Plane"
+    Set b = C("USH-103", "", "Y", -0.15, 0.0038, 0)
+    M b, "Top Plane", s1, "STACK": M b, "Right Plane", s1, "END_XN": M b, "Front Plane", Nothing, "Front Plane"
+    Set s2 = C("USH-102", "", "I", 0, 0.0138, 0)
+    M s2, "Top Plane", af, "STACK": Flat s2
+    EndAsm "USH-200", "Core cell"
+
+    ' ---------- brazed core
+    NewAsm "USH-300"
+    Pl "Top Plane", 0.2134, "STACK"
+    Pl "Top Plane", 0.1067, "MID"
+    Pl "Right Plane", 0.15, "END_XP"
+    Pl "Right Plane", -0.15, "END_XN"
+    Pl "Front Plane", 0.042, "EDGE_ZP"
+    Set pb = C("USH-101", "", "I", 0, 0, 0)
+    M pb, "Top Plane", Nothing, "Top Plane": Flat pb
+    Set prev = pb
+    For i = 0 To 13
+        Set q = C("USH-200", "", "I", 0, 0.003 + 0.0146 * i, 0)
+        M q, "Top Plane", prev, "STACK": Flat q
+        Set prev = q
+    Next i
+    Set cf = C("USH-106", "Display", "I", 0, 0.2074, 0)
+    M cf, "Top Plane", prev, "STACK": Flat cf
+    Set pt = C("USH-101", "", "I", 0, 0.2104, 0)
+    M pt, "Top Plane", cf, "STACK": Flat pt
+    Set b = C("USH-104", "", "I", 0, 0.2074, 0.042)
+    M b, "Top Plane", prev, "STACK": M b, "Right Plane", Nothing, "Right Plane": M b, "Front Plane", pt, "EDGE_ZP"
+    Set b = C("USH-104", "", "Y", 0, 0.2074, -0.042)
+    M b, "Top Plane", prev, "STACK": M b, "Right Plane", Nothing, "Right Plane": M b, "Front Plane", pt, "EDGE_ZN"
+    EndAsm "USH-300", "Brazed core"
+
+    ' ---------- complete exchanger
+    NewAsm "USH-400"
+    Set co = C("USH-300", "", "I", 0, 0, 0)
+    M co, "Top Plane", Nothing, "Top Plane": Flat co
+    Set t1 = C("USH-107", "", "I", 0.15, 0.1067, 0)
+    M t1, "Right Plane", co, "END_XP": M t1, "Top Plane", co, "MID": M t1, "Front Plane", Nothing, "Front Plane"
+    Set t2 = C("USH-107", "", "Z", -0.15, 0.1067, 0)
+    M t2, "Right Plane", co, "END_XN": M t2, "Top Plane", co, "MID": M t2, "Front Plane", Nothing, "Front Plane"
+    Set b = C("USH-108", "", "I", 0.2, 0.1717, 0)
+    M b, "Right Plane", t1, "PORT_SEAT": M b, "Top Plane", t1, "PORT_CL": M b, "Front Plane", t1, "Front Plane"
+    Set b = C("USH-108", "", "Z", -0.2, 0.0417, 0)
+    M b, "Right Plane", t2, "PORT_SEAT": M b, "Top Plane", t2, "PORT_CL": M b, "Front Plane", t2, "Front Plane"
+    Set b = C("USH-109", "", "I", 0.198, 0.0187, 0)
+    M b, "Right Plane", t1, "PLUG_SEAT": M b, "Top Plane", t1, "PLUG_CL": M b, "Front Plane", t1, "Front Plane"
+    Set b = C("USH-109", "", "Z", -0.198, 0.1947, 0)
+    M b, "Right Plane", t2, "PLUG_SEAT": M b, "Top Plane", t2, "PLUG_CL": M b, "Front Plane", t2, "Front Plane"
+    Set b = C("USH-110", "", "I", 0, 0.2134, 0.042)
+    M b, "Top Plane", co, "STACK": M b, "Right Plane", Nothing, "Right Plane": M b, "Front Plane", co, "EDGE_ZP"
+    Set b = C("USH-110", "", "Z", 0, 0, 0.042)
+    M b, "Top Plane", co, "Top Plane": M b, "Right Plane", Nothing, "Right Plane": M b, "Front Plane", co, "EDGE_ZP"
+    EndAsm "USH-400", "Ushma plate-fin heat exchanger"
+    swApp.CloseAllDocuments True
+    L "done"
+    Exit Sub
+bad:
+    L "ERR " & Err.Number & " " & Err.Description
+End Sub

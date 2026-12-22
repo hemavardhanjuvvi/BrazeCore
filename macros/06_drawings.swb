@@ -1,0 +1,448 @@
+Dim swApp As Object
+Dim Part As Object
+Dim boolstatus As Boolean
+Dim lf As Integer
+Dim asmT As String
+Dim gS As Double
+Dim oriK As Collection
+Const ROOT = "C:\Ushma\"
+Const TP = "C:\ProgramData\SolidWorks\SOLIDWORKS 2026\templates\Part.prtdot"
+Const TA = "C:\ProgramData\SolidWorks\SOLIDWORKS 2026\templates\Assembly.asmdot"
+Const TD = "C:\ProgramData\SolidWorks\SOLIDWORKS 2026\templates\Drawing.drwdot"
+
+Sub L(s As String)
+    lf = FreeFile
+    Open ROOT & "macros\log.txt" For Append As #lf
+    Print #lf, Format(Now, "hh:nn:ss") & " " & s
+    Close #lf
+End Sub
+
+Sub NewPart()
+    Set Part = swApp.NewDocument(TP, 0, 0, 0)
+    Part.Extension.SetUserPreferenceInteger 263, 0, 5
+End Sub
+
+Sub Sk(pl As String)
+    Part.ClearSelection2 True
+    boolstatus = Part.Extension.SelectByID2(pl, "PLANE", 0, 0, 0, False, 0, Nothing, 0)
+    If Not boolstatus Then L "  ! plane not found " & pl
+    Part.SketchManager.InsertSketch True
+    Part.ClearSelection2 True
+End Sub
+
+Sub Def()
+    ' relate and dimension the open sketch to the origin until fully defined
+    Dim r As Long
+    Part.ClearSelection2 True
+    boolstatus = Part.Extension.SelectByID2("Point1@Origin", "EXTSKETCHPOINT", 0, 0, 0, True, 6, Nothing, 0)
+    r = Part.SketchManager.FullyDefineSketch(True, True, 1023, True, 1, Nothing, 1, Nothing, 1, 1)
+    L "  sketch state " & Part.SketchManager.ActiveSketch.GetConstrainedStatus & " (3 = fully defined), call " & r
+    Part.ClearSelection2 True
+End Sub
+
+Function Ext(d As Double, Optional t As Long = 0, Optional rev As Boolean = False, Optional so As Double = 0, Optional flipso As Boolean = False) As Object
+    Dim t0 As Long
+    If so <> 0 Then t0 = 3 Else t0 = 0
+    Set Ext = Part.FeatureManager.FeatureExtrusion3(True, False, rev, t, 0, d, 0, False, False, False, False, 0, 0, False, False, False, False, True, True, True, t0, so, flipso)
+    If Ext Is Nothing Then L "  ! extrude failed"
+End Function
+
+Function Cut(d As Double, Optional t As Long = 0, Optional rev As Boolean = False) As Object
+    Set Cut = Part.FeatureManager.FeatureCut4(True, False, rev, t, 0, d, 0, False, False, False, False, 0, 0, False, False, False, False, False, True, True, True, True, False, 0, 0, False, False)
+    If Cut Is Nothing Then L "  ! cut failed"
+End Function
+
+Sub Pl(base As String, d As Double, nm As String)
+    ' offset plane; negative d goes to the other side
+    Dim f As Object, c As Long
+    Part.ClearSelection2 True
+    boolstatus = Part.Extension.SelectByID2(base, "PLANE", 0, 0, 0, False, 0, Nothing, 0)
+    c = 8
+    If d < 0 Then c = 8 + 256
+    Set f = Part.FeatureManager.InsertRefPlane(c, Abs(d), 0, 0, 0, 0)
+    If f Is Nothing Then
+        L "  ! plane failed " & nm
+    Else
+        f.Name = nm
+    End If
+    Part.ClearSelection2 True
+End Sub
+
+Sub Prop(n As String, v As String)
+    Part.Extension.CustomPropertyManager("").Add3 n, 30, v, 2
+End Sub
+
+Sub HidePl()
+    Dim f As Object
+    Set f = Part.FirstFeature
+    Do While Not f Is Nothing
+        If f.GetTypeName2 = "RefPlane" Or f.GetTypeName2 = "RefAxis" Then
+            f.Select2 False, 0
+            Part.BlankRefGeom
+        End If
+        Set f = f.GetNextFeature
+    Loop
+    Part.ClearSelection2 True
+End Sub
+
+Sub Fin(num As String, desc As String, mat As String, r As Double, g As Double, b As Double)
+    Dim v As Variant, e As Long, w As Long, m As Object, db As String, col As Variant
+    Part.SetMaterialPropertyName2 "", "SOLIDWORKS Materials", mat
+    Prop "PartNo", num
+    Prop "Description", desc
+    Prop "Material", Chr(34) & "SW-Material@" & num & ".SLDPRT" & Chr(34)
+    Prop "Mass", Chr(34) & "SW-Mass@" & num & ".SLDPRT" & Chr(34)
+    Prop "DrawnBy", "Hemavardhan Juvvi"
+    Prop "Project", "Ushma compact plate-fin heat exchanger"
+    col = Part.MaterialPropertyValues
+    col(0) = r: col(1) = g: col(2) = b: col(3) = 0.8: col(4) = 1: col(5) = 0.4: col(6) = 0.3: col(7) = 0: col(8) = 0
+    Part.MaterialPropertyValues = col
+    HidePl
+    Part.ForceRebuild3 False
+    Part.ShowNamedView2 "*Isometric", 7
+    Part.ViewZoomtofit2
+    Set m = Part.Extension.CreateMassProperty
+    ' reading the material and density makes SOLIDWORKS apply them before the mass is read
+    Dim nm As String, rho As Double
+    nm = Part.GetMaterialPropertyName2("", db)
+    rho = Part.GetUserPreferenceDoubleValue(7)
+    rho = m.Density
+    v = Part.GetPartBox(True)
+    L num & " mat=" & Part.GetMaterialPropertyName2("", db) & " vol_mm3=" & Format(m.Volume * 1000000000#, "0.000") & " mass_g=" & Format(m.Mass * 1000, "0.00") & " box_mm=" & Format((v(3) - v(0)) * 1000, "0.00") & "x" & Format((v(4) - v(1)) * 1000, "0.00") & "x" & Format((v(5) - v(2)) * 1000, "0.00") & " from " & Format(v(0) * 1000, "0.0") & "," & Format(v(1) * 1000, "0.0") & "," & Format(v(2) * 1000, "0.0")
+    boolstatus = Part.Extension.SaveAs(ROOT & "solidworks\" & num & ".SLDPRT", 0, 1, Nothing, e, w)
+    L "  saved " & boolstatus & " err " & e & " warn " & w
+End Sub
+
+Sub Plate(num As String, desc As String, x As Double, z As Double, t As Double, mat As String)
+    NewPart
+    Sk "Top Plane"
+    Part.SketchManager.CreateCenterRectangle 0, 0, 0, x / 2, z / 2, 0
+    Def
+    Ext(t).Name = "Plate"
+    Pl "Top Plane", t, "STACK"
+    Pl "Right Plane", x / 2, "END_XP"
+    Pl "Right Plane", -x / 2, "END_XN"
+    Pl "Front Plane", z / 2, "EDGE_ZP"
+    Pl "Front Plane", -z / 2, "EDGE_ZN"
+    Fin num, desc, mat, IIf(t > 0.002, 0.85, 0.75), IIf(t > 0.002, 0.86, 0.76), IIf(t > 0.002, 0.88, 0.78)
+End Sub
+
+Function PX(v As Object, x As Double, y As Double, z As Double) As Variant
+    ' model point (mm) to sheet point (m)
+    Dim a(2) As Double, p As Object, va As Variant
+    a(0) = x / 1000: a(1) = y / 1000: a(2) = z / 1000
+    va = a
+    Set p = swApp.GetMathUtility.CreatePoint((va))
+    Set p = p.MultiplyTransform(v.ModelToViewTransform)
+    PX = p.ArrayData
+End Function
+
+Sub Sel(v As Object, x As Double, y As Double, z As Double, app As Boolean)
+    Dim q As Variant, ok As Boolean
+    q = PX(v, x, y, z)
+    ok = Part.Extension.SelectByID2("", "EDGE", q(0), q(1), 0, app, 0, Nothing, 0)
+    If Not ok Then L "  ! edge at " & x & "," & y & "," & z & " in " & v.Name
+End Sub
+
+Sub Dm(kind As String, v As Object, x1 As Double, y1 As Double, z1 As Double, x2 As Double, y2 As Double, z2 As Double, tx As Double, ty As Double, Optional pre As String = "", Optional suf As String = "")
+    ' H, V: between two edges. D, R: one round edge. Text position in sheet mm
+    Dim d As Object, val As Double, pr As Long
+    boolstatus = Part.ActivateView(v.Name)
+    Part.ClearSelection2 True
+    Sel v, x1, y1, z1, False
+    If kind = "H" Or kind = "V" Then Sel v, x2, y2, z2, True
+    If Part.SelectionManager.GetSelectedObjectCount2(-1) <> IIf(kind = "H" Or kind = "V", 2, 1) Then L "  ! selected " & Part.SelectionManager.GetSelectedObjectCount2(-1)
+    Select Case kind
+        Case "H": Set d = Part.AddHorizontalDimension2(tx / 1000, ty / 1000, 0)
+        Case "V": Set d = Part.AddVerticalDimension2(tx / 1000, ty / 1000, 0)
+        Case "D": Set d = Part.AddDiameterDimension2(tx / 1000, ty / 1000, 0)
+        Case "R": Set d = Part.AddRadialDimension2(tx / 1000, ty / 1000, 0)
+        Case "L": Set d = Part.AddDimension2(tx / 1000, ty / 1000, 0)
+    End Select
+    If d Is Nothing Then
+        Dim i As Long, o As Long
+        If kind = "V" Then o = 2 Else o = 1
+        L "   at " & Format(PX(v, x1, y1, z1)(0) * 1000, "0.0") & "," & Format(PX(v, x1, y1, z1)(1) * 1000, "0.0") & " / " & Format(PX(v, x2, y2, z2)(0) * 1000, "0.0") & "," & Format(PX(v, x2, y2, z2)(1) * 1000, "0.0")
+        L "  types " & Part.SelectionManager.GetSelectedObjectType3(1, -1) & "," & Part.SelectionManager.GetSelectedObjectType3(2, -1)
+        L "  ! dim " & kind & " " & tx & "," & ty
+    Else
+        val = d.GetDimension2(0).GetSystemValue2("") * 1000
+        pr = 0: If Abs(val - Round(val, 0)) > 0.001 Then pr = 1
+        If Abs(val - Round(val, 1)) > 0.001 Then pr = 2
+        d.SetPrecision3 pr, pr, pr, pr
+        If kind = "H" Or kind = "V" Then d.Diametric = False
+        If pre <> "" Then d.SetText 1, pre
+        If suf <> "" Then d.SetText 2, suf
+        If kind = "L" Then d.SetText 0, Format(val, "0")
+        L "   dim " & kind & " = " & Format(val, "0.000")
+    End If
+    Part.ClearSelection2 True
+End Sub
+
+Sub Nt(s As String, x As Double, y As Double, Optional h As Double = 3, Optional bold As Boolean = False)
+    Dim n As Object, a As Object, tf As Object
+    Part.ClearSelection2 True
+    Set n = Part.InsertNote(s)
+    If n Is Nothing Then L "  ! note": Exit Sub
+    n.SetTextJustification 1
+    Set a = n.GetAnnotation
+    Set tf = a.GetTextFormat(0)
+    tf.CharHeight = h / 1000
+    tf.bold = bold
+    tf.TypeFaceName = "Arial"
+    a.SetTextFormat 0, False, tf
+    a.SetPosition2 x / 1000, y / 1000, 0
+    Part.ClearSelection2 True
+End Sub
+
+Sub Ln(x1 As Double, y1 As Double, x2 As Double, y2 As Double)
+    Part.SketchManager.CreateLine x1 / 1000, y1 / 1000, 0, x2 / 1000, y2 / 1000, 0
+End Sub
+
+Sub NewDrw(num As String, ttl As String, mat As String, scl As String, sn As Double, sd As Double)
+    Dim sh As Object
+    Set Part = swApp.NewDocument(TD, 12, 0.42, 0.297)
+    Part.Extension.SetUserPreferenceInteger 263, 0, 5
+    gS = sn / sd
+    Set sh = Part.GetCurrentSheet
+    boolstatus = Part.SetupSheet5(sh.GetName, 12, 13, sn, sd, True, "", 0.42, 0.297, "Default", True)
+    Part.EditTemplate
+    Part.EditSketch
+    Part.ClearSelection2 True
+    Part.SketchManager.AddToDB = True
+    Ln 10, 10, 410, 10: Ln 410, 10, 410, 287: Ln 410, 287, 10, 287: Ln 10, 287, 10, 10
+    Ln 230, 10, 230, 46: Ln 230, 46, 410, 46
+    Ln 230, 34, 410, 34: Ln 230, 22, 410, 22
+    Ln 290, 10, 290, 34: Ln 350, 10, 350, 34
+    Part.SketchManager.AddToDB = False
+    Nt ttl, 233, 42.5, 4, True
+    Nt "DRAWING NO." & vbLf & num, 233, 32.5, 2.5
+    Nt "MATERIAL" & vbLf & mat, 293, 32.5, 2.5
+    Nt "SCALE" & vbLf & scl & "   (A3)", 353, 32.5, 2.5
+    Nt "DRAWN BY" & vbLf & "Hemavardhan Juvvi", 233, 20.5, 2.5
+    Nt "DATE" & vbLf & "22-12-2026", 293, 20.5, 2.5
+    Nt "PROJECTION / UNITS" & vbLf & "First angle / mm", 353, 20.5, 2.5
+    Part.EditSheet
+    L "--- " & num & " sheet " & boolstatus
+End Sub
+
+Function V(fn As String, orient As String, x As Double, y As Double, Optional cfg As String = "", Optional sn As Double = 0, Optional sd As Double = 1, Optional mode As Long = 2) As Object
+    Dim w As Object, pp(1) As Double
+    Set w = Part.CreateDrawViewFromModelView3(ROOT & "solidworks\" & fn, orient, x / 1000, y / 1000, 0)
+    If w Is Nothing Then L "  ! view " & fn & orient: Exit Function
+    If cfg <> "" Then w.ReferencedConfiguration = cfg
+    If sn = 0 Then sn = gS
+    w.UseSheetScale = False
+    w.ScaleDecimal = sn / sd
+    pp(0) = x / 1000: pp(1) = y / 1000
+    w.Position = pp
+    w.SetDisplayMode3 False, mode, False, True
+    w.SetDisplayTangentEdges2 0
+    Set V = w
+End Function
+
+Sub SaveD(num As String)
+    Dim e As Long, w As Long
+    Part.ForceRebuild3 False
+    Part.ViewZoomtofit2
+    boolstatus = Part.Extension.SaveAs(ROOT & "drawings\" & num & ".SLDDRW", 0, 1, Nothing, e, w)
+    L "  slddrw " & boolstatus & e
+    boolstatus = Part.Extension.SaveAs(ROOT & "drawings\" & num & ".PDF", 0, 1, Nothing, e, w)
+    L "  pdf " & boolstatus & e
+    boolstatus = Part.Extension.SaveAs(ROOT & "drawings\" & num & ".DWG", 0, 1, Nothing, e, w)
+    L "  dwg " & boolstatus & e
+End Sub
+
+Sub OpenM(num As String)
+    Dim e As Long, w As Long, t As Long, ext As String
+    t = 1: ext = ".SLDPRT"
+    If Val(Mid(num, 5)) >= 200 Then t = 2: ext = ".SLDASM"
+    swApp.OpenDoc6 ROOT & "solidworks\" & num & ext, t, 1, "", e, w
+End Sub
+
+Sub D01()
+    Dim f As Object, r As Object, t As Object, i As Object
+    OpenM "USH-400"
+    NewDrw "USH-D01", "PLATE-FIN HEAT EXCHANGER, GENERAL ARRANGEMENT", "See USH-D02 parts list", "1:2.5", 1, 2.5
+    Set f = V("USH-400.SLDASM", "*Front", 185, 205)
+    Set r = V("USH-400.SLDASM", "*Right", 45, 205)
+    Set t = V("USH-400.SLDASM", "*Top", 185, 105)
+    Set i = V("USH-400.SLDASM", "*Isometric", 350, 215, "", 1, 4, 3)
+    Part.ForceRebuild3 False
+    Part.ViewZoomtofit2
+    Dm "H", f, -245.6, 45, 0, 245.6, 175, 0, 185, 278
+    Dm "H", f, -107.5, 230.4, 42, 92.5, 230.4, 42, 185, 268
+    Dm "H", f, -150, 100, 42, 150, 100, 42, 185, 138, "", "  CORE"
+    Dm "V", f, 100, 243.4, 42, 100, -30, 42, 300, 205
+    Dm "V", f, 92.5, 230.4, 42, 92.5, -17, 42, 290, 190
+    Dm "V", r, 245, 181.2, 0, 150, 0, 20, 15, 215
+    Dm "V", r, 198, 18.7, 10, 150, 0, 20, 22, 170
+    Dm "V", t, 140, 213.4, 42, 140, 213.4, -42, 290, 105
+    Nt "DESIGN DATA" & vbLf & "Duty 5.0 kW, rated 5.8 kW" & vbLf & "Coolant 50% ethylene glycol, 15 L/min, 65 C in" & vbLf & "Air 0.30 m3/s, 35 C in, 167 Pa core loss" & vbLf & "Design pressure 5 bar g, test 7.5 bar g" & vbLf & "Dry mass 4.85 kg", 320, 150, 3
+    Nt "NOTES" & vbLf & "1. Core vacuum brazed; tanks, hose barbs and rails TIG welded after brazing." & vbLf & "2. Leak test at 7.5 bar g under water, no bubbles in 5 min." & vbLf & "3. General tolerances ISO 2768-m." & vbLf & "4. Coolant in at the upper port, out at the lower port. Vent plug high, drain plug low.", 15, 42, 3
+    SaveD "USH-D01"
+End Sub
+
+Sub D02()
+    Dim x As Object, c As Object, b As Object, q As Variant, i As Long, tb As Object
+    OpenM "USH-400": OpenM "USH-200"
+    NewDrw "USH-D02", "EXPLODED VIEW AND PARTS LIST", "See parts list", "Not to scale", 1, 5
+    Set x = V("USH-400.SLDASM", "*Isometric", 122, 170, "", 1, 4.6, 3)
+    x.ShowExploded True
+    Set c = V("USH-200.SLDASM", "*Isometric", 290, 108, "Offset strip detail", 1, 3.5, 3)
+    c.ShowExploded True
+    Part.ForceRebuild3 False
+    Part.ViewZoomtofit2
+    boolstatus = Part.ActivateView(x.Name)
+    On Error Resume Next
+    Set b = x.InsertBomTable4(False, 0.228, 0.283, 1, 1, "Default", "C:\Program Files\SOLIDWORKS Corp\SOLIDWORKS\lang\english\bom-standard.sldbomtbt", False, 0, False)
+    If b Is Nothing Then L "  ! bom " & Err.Description
+    Err.Clear
+    boolstatus = b.InsertColumn2(2, b.ColumnCount - 2, "MATERIAL", 0)
+    L "  bom col " & boolstatus & " " & Err.Description: Err.Clear
+    boolstatus = b.SetColumnCustomProperty(2, "Material")
+    L "  bom prop " & boolstatus & " " & Err.Description: Err.Clear
+    b.SetColumnWidth 0, 0.018, 0: b.SetColumnWidth 1, 0.032, 0: b.SetColumnWidth 2, 0.034, 0: b.SetColumnWidth 3, 0.08, 0: b.SetColumnWidth 4, 0.014, 0
+    Dim r As Long, cc As Long, st As String
+    For r = 0 To b.RowCount - 1
+        st = ""
+        For cc = 0 To b.ColumnCount - 1: st = st & b.DisplayedText(r, cc) & " | ": Next cc
+        L "  bom " & st
+    Next r
+    Err.Clear
+    Part.ClearSelection2 True
+    Part.Extension.SelectByID2 x.Name, "DRAWINGVIEW", 0, 0, 0, False, 0, Nothing, 0
+    q = Part.AutoBalloon3(1, True, 1, 2, 1, "", 2, "", "-None-")
+    L "  balloons " & (UBound(q) + 1) & " " & Err.Description: Err.Clear
+    On Error GoTo 0
+    q = PX(c, 150, 0, -42)
+    Nt "USH-106 coolant fin" & vbLf & "USH-104 bars", q(0) * 1000 + 3, q(1) * 1000 + 3, 2.5
+    q = PX(c, 150, 43, -42)
+    Nt "USH-102 sheet", q(0) * 1000 + 3, q(1) * 1000 + 3, 2.5
+    q = PX(c, 150, 88, -42)
+    Nt "USH-105 air fin" & vbLf & "USH-103 bars", q(0) * 1000 + 3, q(1) * 1000 + 3, 2.5
+    q = PX(c, 150, 134, -42)
+    Nt "USH-102 sheet", q(0) * 1000 + 3, q(1) * 1000 + 3, 2.5
+    Nt "CORE CELL USH-200, 14 OFF", 240, 56, 3, True
+    SaveD "USH-D02"
+End Sub
+
+Sub D03()
+    Dim f As Object, r As Object, w As Object, t As Object, i As Object
+    OpenM "USH-107"
+    NewDrw "USH-D03", "COOLANT TANK, USH-107", "5052-O, 3 mm", "1:1.5", 1, 1.5
+    Set r = V("USH-107.SLDPRT", "*Right", 65, 190)
+    Set f = V("USH-107.SLDPRT", "*Front", 155, 190)
+    Set w = V("USH-107.SLDPRT", "*Left", 245, 190)
+    Set t = V("USH-107.SLDPRT", "*Top", 155, 75)
+    Set i = V("USH-107.SLDPRT", "*Isometric", 355, 190, "", 1, 2, 3)
+    Part.ForceRebuild3 False: Part.ViewZoomtofit2
+    Dm "V", w, 0, 106.7, 0, 0, -106.7, 0, 205, 190
+    Dm "H", f, 0, -20, 42, 50.3, 78, 0, 155, 272
+    Dm "H", f, 0, -20, 42, 48.3, -81, 0, 155, 108
+    Dm "V", r, 50, 82, 0, 42, -106.7, 0, 24, 200
+    Dm "V", r, 48, -78, 0, 42, -106.7, 0, 30, 126
+    Dm "L", w, 0, 106.7, 10, 0, 0, 0, 245, 272
+    Dm "D", r, 50, 77, -12, 0, 0, 0, 102, 250
+    Dm "D", r, 50, 65, -10, 0, 0, 0, 106, 225
+    Dm "D", r, 48, -81, -7.07, 0, 0, 0, 106, 150
+    Dm "D", r, 48, -88, -5, 0, 0, 0, 106, 128, "", "  (M10x1)"
+    Dm "V", w, 0, 106.7, 10, 0, 103.7, 10, 285, 275
+    Dm "L", w, 0, -103.7, 10, 0, 0, 0, 245, 108
+    Dm "R", t, 29.7, 106.7, 29.7, 0, 0, 0, 185, 60
+    Nt "NOTES" & vbLf & "1. Wall and end caps 3 mm throughout." & vbLf & "2. Weld preparation on the open rim to suit core." & vbLf & "3. General tolerances ISO 2768-m." & vbLf & "4. Quantity 2. Second tank fitted turned 180 deg.", 15, 42, 3
+    SaveD "USH-D03"
+End Sub
+
+Sub D04()
+    Dim f As Object, r As Object, w As Object, i As Object
+    OpenM "USH-108": OpenM "USH-109"
+    NewDrw "USH-D04", "HOSE BARB USH-108 AND PLUG USH-109", "6061-T6", "2:1 / 3:1", 2, 1
+    Set r = V("USH-108.SLDPRT", "*Right", 60, 215)
+    Set f = V("USH-108.SLDPRT", "*Front", 165, 215)
+    Set w = V("USH-108.SLDPRT", "*Left", 265, 215)
+    Set i = V("USH-108.SLDPRT", "*Isometric", 360, 215, "", 1.5, 1, 3)
+    Part.ForceRebuild3 False: Part.ViewZoomtofit2
+    Dm "H", f, -8.1, 9, 0, 45.1, 8.8, 0, 165, 262
+    Dm "H", f, -8.1, 9, 0, 0, 13, 0, 118, 252
+    Dm "H", f, 0, -13, 0, 4, -13, 0, 132, 175
+    Dm "D", r, 45, 5.66, 5.66, 0, 0, 0, 25, 250
+    Dm "D", r, 4, 9.9, -9.9, 0, 0, 0, 98, 255
+    Dm "D", r, 36, -7.78, -7.78, 0, 0, 0, 98, 178
+    Dm "D", w, -8, 7.07, 7.07, 0, 0, 0, 300, 250
+    Nt "USH-108 HOSE BARB, 19 mm (3/4 in) HOSE, 2 OFF", 15, 280, 3.5, True
+    Set r = V("USH-109.SLDPRT", "*Right", 60, 105, "", 3, 1)
+    Set f = V("USH-109.SLDPRT", "*Front", 135, 105, "", 3, 1)
+    Set w = V("USH-109.SLDPRT", "*Left", 205, 105, "", 3, 1)
+    Set i = V("USH-109.SLDPRT", "*Isometric", 340, 105, "", 3, 1, 3)
+    Part.ForceRebuild3 False: Part.ViewZoomtofit2
+    Dm "H", f, -9.05, 4, 0, 0, 8, 0, 118, 145
+    Dm "H", f, 0, -8.5, 0, 1.5, -8.6, 0, 135, 68
+    Dm "H", f, 0, 8, 0, 7.55, 3, 0, 152, 145
+    Dm "H", r, 7.5, 0, 7, 7.5, 0, -7, 60, 145, "", "  A/F"
+    Dm "D", r, 1.5, -6.36, -6.36, 0, 0, 0, 90, 72
+    Dm "D", w, -9, 3.54, 3.54, 0, 0, 0, 235, 135, "", "  (M10x1)"
+    Nt "USH-109 DRAIN AND VENT PLUG, 2 OFF", 15, 160, 3.5, True
+    Nt "General tolerances ISO 2768-m. Break sharp edges 0.3.", 15, 20, 3
+    SaveD "USH-D04"
+End Sub
+
+Sub D05()
+    Dim f As Object, r As Object, t As Object, i As Object
+    OpenM "USH-110"
+    NewDrw "USH-D05", "MOUNTING RAIL, USH-110", "5052-H32", "1:1", 1, 1
+    Set r = V("USH-110.SLDPRT", "*Right", 50, 220)
+    Set f = V("USH-110.SLDPRT", "*Front", 235, 220)
+    Set t = V("USH-110.SLDPRT", "*Top", 235, 140)
+    Set i = V("USH-110.SLDPRT", "*Isometric", 110, 95, "", 1, 2, 3)
+    Part.ForceRebuild3 False: Part.ViewZoomtofit2
+    Dm "H", f, -120, 25, 0, 120, 25, 0, 235, 262
+    Dm "H", f, -107.5, 17, 0, -7.5, 17, 0, 180, 250
+    Dm "H", f, -7.5, 17, 0, 92.5, 17, 0, 285, 250
+    Dm "V", f, 50, 0, 0, -107.5, 17, 0, 105, 212
+    Dm "V", r, 120, 30, -1.5, 120, 0, -20, 20, 220
+    Dm "H", r, 120, 15, 0, 120, 1.5, -40, 50, 190
+    Dm "V", r, 120, 3, -20, 120, 0, -20, 84, 212
+    Nt "3 x SLOT 7 x 15", 330, 195, 3
+    Nt "NOTES" & vbLf & "1. Quantity 2, one top and one bottom." & vbLf & "2. Slots for M6 screws." & vbLf & "3. General tolerances ISO 2768-m.", 15, 38, 3
+    SaveD "USH-D05"
+End Sub
+
+Sub D06()
+    Dim a As Object, b As Object, c As Object
+    OpenM "USH-101": OpenM "USH-103": OpenM "USH-104"
+    NewDrw "USH-D06", "CORE FLAT PARTS, USH-101 TO USH-104", "3003", "1:2 and 1:1", 1, 2
+    Set a = V("USH-101.SLDPRT", "*Top", 115, 225)
+    Set b = V("USH-104.SLDPRT", "*Top", 115, 140)
+    Set c = V("USH-103.SLDPRT", "*Top", 290, 215, "", 1, 1)
+    Part.ForceRebuild3 False: Part.ViewZoomtofit2
+    Dm "H", a, -150, 3, 10, 150, 3, 10, 115, 258
+    Dm "V", a, 20, 3, 42, 20, 3, -42, 25, 225
+    Dm "H", b, -150, 3, -4, 150, 3, -4, 115, 155
+    Dm "V", b, 20, 3, 0, 20, 3, -8, 25, 140
+    Dm "H", c, 0, 10, 10, -8, 10, 10, 290, 268
+    Dm "V", c, -4, 10, 42, -4, 10, -42, 265, 215
+    Nt "USH-101 SIDE PLATE, 3 mm thick, 2 off" & vbLf & "USH-102 PARTING SHEET, 0.8 mm thick, 28 off, same outline", 40, 192, 3
+    Nt "USH-104 COOLANT-SIDE BAR, 3 mm high, 30 off", 40, 128, 3
+    Nt "USH-103 AIR-SIDE BAR, 10 mm high, 28 off", 262, 162, 3
+    Nt "NOTES" & vbLf & "1. Parting sheet to be braze-clad both sides." & vbLf & "2. Deburr all edges, clean and degrease before stacking." & vbLf & "3. Stack height after brazing 213.4 mm.", 15, 38, 3
+    SaveD "USH-D06"
+End Sub
+
+Sub main()
+    Set swApp = Application.SldWorks
+    On Error GoTo bad
+    swApp.CloseAllDocuments True
+    swApp.SetUserPreferenceToggle 8, False
+    Call D01
+    Call D02
+    Call D03
+    Call D04
+    Call D05
+    Call D06
+    swApp.CloseAllDocuments True
+    L "done"
+    Exit Sub
+bad:
+    L "ERR " & Err.Number & " " & Err.Description
+End Sub

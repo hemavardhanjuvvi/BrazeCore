@@ -1,0 +1,257 @@
+Dim swApp As Object
+Dim Part As Object
+Dim boolstatus As Boolean
+Dim lf As Integer
+Dim asmT As String
+Dim gS As Double
+Dim oriK As Collection
+Const ROOT = "C:\Ushma\"
+Const TP = "C:\ProgramData\SolidWorks\SOLIDWORKS 2026\templates\Part.prtdot"
+Const TA = "C:\ProgramData\SolidWorks\SOLIDWORKS 2026\templates\Assembly.asmdot"
+Const TD = "C:\ProgramData\SolidWorks\SOLIDWORKS 2026\templates\Drawing.drwdot"
+
+Sub L(s As String)
+    lf = FreeFile
+    Open ROOT & "macros\log.txt" For Append As #lf
+    Print #lf, Format(Now, "hh:nn:ss") & " " & s
+    Close #lf
+End Sub
+
+Sub NewPart()
+    Set Part = swApp.NewDocument(TP, 0, 0, 0)
+    Part.Extension.SetUserPreferenceInteger 263, 0, 5
+End Sub
+
+Sub Sk(pl As String)
+    Part.ClearSelection2 True
+    boolstatus = Part.Extension.SelectByID2(pl, "PLANE", 0, 0, 0, False, 0, Nothing, 0)
+    If Not boolstatus Then L "  ! plane not found " & pl
+    Part.SketchManager.InsertSketch True
+    Part.ClearSelection2 True
+End Sub
+
+Sub Def()
+    ' relate and dimension the open sketch to the origin until fully defined
+    Dim r As Long
+    Part.ClearSelection2 True
+    boolstatus = Part.Extension.SelectByID2("Point1@Origin", "EXTSKETCHPOINT", 0, 0, 0, True, 6, Nothing, 0)
+    r = Part.SketchManager.FullyDefineSketch(True, True, 1023, True, 1, Nothing, 1, Nothing, 1, 1)
+    L "  sketch state " & Part.SketchManager.ActiveSketch.GetConstrainedStatus & " (3 = fully defined), call " & r
+    Part.ClearSelection2 True
+End Sub
+
+Function Ext(d As Double, Optional t As Long = 0, Optional rev As Boolean = False, Optional so As Double = 0, Optional flipso As Boolean = False) As Object
+    Dim t0 As Long
+    If so <> 0 Then t0 = 3 Else t0 = 0
+    Set Ext = Part.FeatureManager.FeatureExtrusion3(True, False, rev, t, 0, d, 0, False, False, False, False, 0, 0, False, False, False, False, True, True, True, t0, so, flipso)
+    If Ext Is Nothing Then L "  ! extrude failed"
+End Function
+
+Function Cut(d As Double, Optional t As Long = 0, Optional rev As Boolean = False) As Object
+    Set Cut = Part.FeatureManager.FeatureCut4(True, False, rev, t, 0, d, 0, False, False, False, False, 0, 0, False, False, False, False, False, True, True, True, True, False, 0, 0, False, False)
+    If Cut Is Nothing Then L "  ! cut failed"
+End Function
+
+Sub Pl(base As String, d As Double, nm As String)
+    ' offset plane; negative d goes to the other side
+    Dim f As Object, c As Long
+    Part.ClearSelection2 True
+    boolstatus = Part.Extension.SelectByID2(base, "PLANE", 0, 0, 0, False, 0, Nothing, 0)
+    c = 8
+    If d < 0 Then c = 8 + 256
+    Set f = Part.FeatureManager.InsertRefPlane(c, Abs(d), 0, 0, 0, 0)
+    If f Is Nothing Then
+        L "  ! plane failed " & nm
+    Else
+        f.Name = nm
+    End If
+    Part.ClearSelection2 True
+End Sub
+
+Sub Prop(n As String, v As String)
+    Part.Extension.CustomPropertyManager("").Add3 n, 30, v, 2
+End Sub
+
+Sub HidePl()
+    Dim f As Object
+    Set f = Part.FirstFeature
+    Do While Not f Is Nothing
+        If f.GetTypeName2 = "RefPlane" Or f.GetTypeName2 = "RefAxis" Then
+            f.Select2 False, 0
+            Part.BlankRefGeom
+        End If
+        Set f = f.GetNextFeature
+    Loop
+    Part.ClearSelection2 True
+End Sub
+
+Sub Fin(num As String, desc As String, mat As String, r As Double, g As Double, b As Double)
+    Dim v As Variant, e As Long, w As Long, m As Object, db As String, col As Variant
+    Part.SetMaterialPropertyName2 "", "SOLIDWORKS Materials", mat
+    Prop "PartNo", num
+    Prop "Description", desc
+    Prop "Material", Chr(34) & "SW-Material@" & num & ".SLDPRT" & Chr(34)
+    Prop "Mass", Chr(34) & "SW-Mass@" & num & ".SLDPRT" & Chr(34)
+    Prop "DrawnBy", "Hemavardhan Juvvi"
+    Prop "Project", "Ushma compact plate-fin heat exchanger"
+    col = Part.MaterialPropertyValues
+    col(0) = r: col(1) = g: col(2) = b: col(3) = 0.8: col(4) = 1: col(5) = 0.4: col(6) = 0.3: col(7) = 0: col(8) = 0
+    Part.MaterialPropertyValues = col
+    HidePl
+    Part.ForceRebuild3 False
+    Part.ShowNamedView2 "*Isometric", 7
+    Part.ViewZoomtofit2
+    Set m = Part.Extension.CreateMassProperty
+    ' reading the material and density makes SOLIDWORKS apply them before the mass is read
+    Dim nm As String, rho As Double
+    nm = Part.GetMaterialPropertyName2("", db)
+    rho = Part.GetUserPreferenceDoubleValue(7)
+    rho = m.Density
+    v = Part.GetPartBox(True)
+    L num & " mat=" & Part.GetMaterialPropertyName2("", db) & " vol_mm3=" & Format(m.Volume * 1000000000#, "0.000") & " mass_g=" & Format(m.Mass * 1000, "0.00") & " box_mm=" & Format((v(3) - v(0)) * 1000, "0.00") & "x" & Format((v(4) - v(1)) * 1000, "0.00") & "x" & Format((v(5) - v(2)) * 1000, "0.00") & " from " & Format(v(0) * 1000, "0.0") & "," & Format(v(1) * 1000, "0.0") & "," & Format(v(2) * 1000, "0.0")
+    boolstatus = Part.Extension.SaveAs(ROOT & "solidworks\" & num & ".SLDPRT", 0, 1, Nothing, e, w)
+    L "  saved " & boolstatus & " err " & e & " warn " & w
+End Sub
+
+Sub Plate(num As String, desc As String, x As Double, z As Double, t As Double, mat As String)
+    NewPart
+    Sk "Top Plane"
+    Part.SketchManager.CreateCenterRectangle 0, 0, 0, x / 2, z / 2, 0
+    Def
+    Ext(t).Name = "Plate"
+    Pl "Top Plane", t, "STACK"
+    Pl "Right Plane", x / 2, "END_XP"
+    Pl "Right Plane", -x / 2, "END_XN"
+    Pl "Front Plane", z / 2, "EDGE_ZP"
+    Pl "Front Plane", -z / 2, "EDGE_ZN"
+    Fin num, desc, mat, IIf(t > 0.002, 0.85, 0.75), IIf(t > 0.002, 0.86, 0.76), IIf(t > 0.002, 0.88, 0.78)
+End Sub
+
+Sub OpenP(num As String)
+    Dim e As Long, w As Long, t As Long, ext As String
+    t = 1: ext = ".SLDPRT"
+    If Val(Mid(num, 5)) >= 200 Then t = 2: ext = ".SLDASM"
+    Set Part = swApp.OpenDoc6(ROOT & "solidworks\" & num & ext, t, 1, "", e, w)
+    If Part Is Nothing Then L "  ! open " & num & " " & e
+    swApp.ActivateDoc3 num & ext, False, 0, e
+    Set Part = swApp.ActiveDoc
+    asmT = num
+End Sub
+
+Sub Shot(nm As String, vw As Long, Optional edges As Boolean = True)
+    If vw = 7 Then Part.ShowNamedView2 "*Isometric", 7
+    If vw = 1 Then Part.ShowNamedView2 "*Front", 1
+    If vw = 5 Then Part.ShowNamedView2 "*Top", 5
+    If edges Then Part.ActiveView.DisplayMode = 5 Else Part.ActiveView.DisplayMode = 4
+    Part.ViewZoomtofit2
+    Part.GraphicsRedraw2
+    Part.ClearSelection2 True
+    boolstatus = Part.SaveBMP(ROOT & "images\" & nm & ".bmp", 2400, 1500)
+    L "  image " & nm & " " & boolstatus
+End Sub
+
+Sub NewExplode()
+    ' make an exploded view and drop the automatic step SOLIDWORKS adds
+    Dim c As Object, i As Long
+    boolstatus = Part.CreateExplodedView
+    Set c = Part.GetActiveConfiguration
+    For i = c.GetNumberOfExplodeSteps - 1 To 0 Step -1
+        c.DeleteExplodeStep c.GetExplodeStep(i).Name
+    Next i
+    L "  explode view " & boolstatus & " steps left " & c.GetNumberOfExplodeSteps
+End Sub
+
+Sub Close1(nm As String, x As Double, y As Double, z As Double, d As Double)
+    ' close-up around a model point
+    Part.ShowNamedView2 "*Isometric", 7
+    Part.ActiveView.DisplayMode = 5
+    Part.ViewZoomtofit2
+    Part.ActiveView.ZoomByFactor d
+    Part.GraphicsRedraw2
+    Part.GraphicsRedraw2
+    Part.ClearSelection2 True
+    boolstatus = Part.SaveBMP(ROOT & "images\" & nm & ".bmp", 2400, 1500)
+    L "  image " & nm & " " & boolstatus
+End Sub
+
+Function XStep(comps As Variant, dirPlane As String, dist As Double, rev As Boolean) As Boolean
+    Dim i As Long, s As Object, r As Variant, ok As Boolean
+    Part.ClearSelection2 True
+    For i = 0 To UBound(comps)
+        ok = Part.Extension.SelectByID2(comps(i) & "@" & asmT, "COMPONENT", 0, 0, 0, True, 1, Nothing, 0)
+        If Not ok Then L "  ! explode sel " & comps(i)
+    Next i
+    ok = Part.Extension.SelectByID2(dirPlane, "PLANE", 0, 0, 0, True, 2, Nothing, 0)
+    On Error Resume Next
+    Set s = Part.GetActiveConfiguration.AddExplodeStep(dist, rev, True, False)
+    If Err.Number <> 0 Then L "  explode err " & Err.Description
+    On Error GoTo 0
+    XStep = Not (s Is Nothing)
+    If s Is Nothing Then L "  ! explode step failed " & comps(0)
+End Function
+
+Sub main()
+    Dim i As Long, e As Long, w As Long, k As Variant
+    Set swApp = Application.SldWorks
+    On Error GoTo bad
+    swApp.CloseAllDocuments True
+    L "--- fins and tank"
+    OpenP "USH-105": Shot "fin_air", 7: Close1 "fin_air_close", 0, 0, 0, 6
+    OpenP "USH-106": Shot "fin_coolant", 7: Close1 "fin_coolant_close", 0, 0, 0, 5
+    OpenP "USH-107": Shot "tank", 7
+    OpenP "USH-108": Shot "barb", 7
+    OpenP "USH-110": Shot "rail", 7
+    L "--- cell"
+    OpenP "USH-200"
+    HidePl
+    boolstatus = Part.AddConfiguration2("Offset strip detail", "True offset strip fins", "", True, False, False, True, 256)
+    Part.ShowConfiguration2 "Offset strip detail"
+    k = Part.GetComponents(True)
+    For i = 0 To UBound(k)
+        If InStr(k(i).Name2, "USH-105") + InStr(k(i).Name2, "USH-106") > 0 Then k(i).ReferencedConfiguration = "Offset strip"
+    Next i
+    Part.ForceRebuild3 False
+    NewExplode
+    XStep Array("USH-102-2"), "Top Plane", 0.12, False
+    XStep Array("USH-105-1", "USH-103-1", "USH-103-2"), "Top Plane", 0.08, False
+    XStep Array("USH-102-1"), "Top Plane", 0.04, False
+    Shot "cell_exploded", 7: Shot "cell_exploded", 7
+    Part.ViewCollapseAssembly
+    Shot "cell_detail", 7
+    k = Part.Extension.CreateMassProperty.Mass
+    L "  detail mass " & k
+    Part.ShowConfiguration2 "Default"
+    For i = 0 To Part.GetComponentCount(True) - 1
+        L "  default cfg " & Part.GetComponents(True)(i).Name2 & " " & Part.GetComponents(True)(i).ReferencedConfiguration
+    Next i
+    Part.Save3 1, e, w
+    L "--- core"
+    OpenP "USH-300"
+    HidePl
+    Part.Save3 1, e, w
+    L "--- top"
+    OpenP "USH-400"
+    HidePl
+    Shot "assembly_iso", 7
+    Shot "assembly_front", 1
+    NewExplode
+    XStep Array("USH-108-1"), "Right Plane", 0.23, False
+    XStep Array("USH-108-2"), "Right Plane", 0.23, True
+    XStep Array("USH-109-1"), "Right Plane", 0.2, False
+    XStep Array("USH-109-2"), "Right Plane", 0.2, True
+    XStep Array("USH-107-1"), "Right Plane", 0.13, False
+    XStep Array("USH-107-2"), "Right Plane", 0.13, True
+    XStep Array("USH-110-1"), "Top Plane", 0.09, False
+    XStep Array("USH-110-2"), "Top Plane", 0.09, True
+    Part.ClearSelection2 True
+    Part.ForceRebuild3 False
+    Part.ViewExplodeAssembly
+    Shot "assembly_exploded", 7: Shot "assembly_exploded", 7
+    Part.ViewCollapseAssembly
+    Part.Save3 1, e, w
+    swApp.CloseAllDocuments True
+    L "done"
+    Exit Sub
+bad:
+    L "ERR " & Err.Number & " " & Err.Description
+End Sub

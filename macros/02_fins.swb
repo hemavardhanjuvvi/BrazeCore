@@ -1,0 +1,279 @@
+Dim swApp As Object
+Dim Part As Object
+Dim boolstatus As Boolean
+Dim lf As Integer
+Dim asmT As String
+Dim gS As Double
+Dim oriK As Collection
+Const ROOT = "C:\Ushma\"
+Const TP = "C:\ProgramData\SolidWorks\SOLIDWORKS 2026\templates\Part.prtdot"
+Const TA = "C:\ProgramData\SolidWorks\SOLIDWORKS 2026\templates\Assembly.asmdot"
+Const TD = "C:\ProgramData\SolidWorks\SOLIDWORKS 2026\templates\Drawing.drwdot"
+
+Sub L(s As String)
+    lf = FreeFile
+    Open ROOT & "macros\log.txt" For Append As #lf
+    Print #lf, Format(Now, "hh:nn:ss") & " " & s
+    Close #lf
+End Sub
+
+Sub NewPart()
+    Set Part = swApp.NewDocument(TP, 0, 0, 0)
+    Part.Extension.SetUserPreferenceInteger 263, 0, 5
+End Sub
+
+Sub Sk(pl As String)
+    Part.ClearSelection2 True
+    boolstatus = Part.Extension.SelectByID2(pl, "PLANE", 0, 0, 0, False, 0, Nothing, 0)
+    If Not boolstatus Then L "  ! plane not found " & pl
+    Part.SketchManager.InsertSketch True
+    Part.ClearSelection2 True
+End Sub
+
+Sub Def()
+    ' relate and dimension the open sketch to the origin until fully defined
+    Dim r As Long
+    Part.ClearSelection2 True
+    boolstatus = Part.Extension.SelectByID2("Point1@Origin", "EXTSKETCHPOINT", 0, 0, 0, True, 6, Nothing, 0)
+    r = Part.SketchManager.FullyDefineSketch(True, True, 1023, True, 1, Nothing, 1, Nothing, 1, 1)
+    L "  sketch state " & Part.SketchManager.ActiveSketch.GetConstrainedStatus & " (3 = fully defined), call " & r
+    Part.ClearSelection2 True
+End Sub
+
+Function Ext(d As Double, Optional t As Long = 0, Optional rev As Boolean = False, Optional so As Double = 0, Optional flipso As Boolean = False) As Object
+    Dim t0 As Long
+    If so <> 0 Then t0 = 3 Else t0 = 0
+    Set Ext = Part.FeatureManager.FeatureExtrusion3(True, False, rev, t, 0, d, 0, False, False, False, False, 0, 0, False, False, False, False, True, True, True, t0, so, flipso)
+    If Ext Is Nothing Then L "  ! extrude failed"
+End Function
+
+Function Cut(d As Double, Optional t As Long = 0, Optional rev As Boolean = False) As Object
+    Set Cut = Part.FeatureManager.FeatureCut4(True, False, rev, t, 0, d, 0, False, False, False, False, 0, 0, False, False, False, False, False, True, True, True, True, False, 0, 0, False, False)
+    If Cut Is Nothing Then L "  ! cut failed"
+End Function
+
+Sub Pl(base As String, d As Double, nm As String)
+    ' offset plane; negative d goes to the other side
+    Dim f As Object, c As Long
+    Part.ClearSelection2 True
+    boolstatus = Part.Extension.SelectByID2(base, "PLANE", 0, 0, 0, False, 0, Nothing, 0)
+    c = 8
+    If d < 0 Then c = 8 + 256
+    Set f = Part.FeatureManager.InsertRefPlane(c, Abs(d), 0, 0, 0, 0)
+    If f Is Nothing Then
+        L "  ! plane failed " & nm
+    Else
+        f.Name = nm
+    End If
+    Part.ClearSelection2 True
+End Sub
+
+Sub Prop(n As String, v As String)
+    Part.Extension.CustomPropertyManager("").Add3 n, 30, v, 2
+End Sub
+
+Sub HidePl()
+    Dim f As Object
+    Set f = Part.FirstFeature
+    Do While Not f Is Nothing
+        If f.GetTypeName2 = "RefPlane" Or f.GetTypeName2 = "RefAxis" Then
+            f.Select2 False, 0
+            Part.BlankRefGeom
+        End If
+        Set f = f.GetNextFeature
+    Loop
+    Part.ClearSelection2 True
+End Sub
+
+Sub Fin(num As String, desc As String, mat As String, r As Double, g As Double, b As Double)
+    Dim v As Variant, e As Long, w As Long, m As Object, db As String, col As Variant
+    Part.SetMaterialPropertyName2 "", "SOLIDWORKS Materials", mat
+    Prop "PartNo", num
+    Prop "Description", desc
+    Prop "Material", Chr(34) & "SW-Material@" & num & ".SLDPRT" & Chr(34)
+    Prop "Mass", Chr(34) & "SW-Mass@" & num & ".SLDPRT" & Chr(34)
+    Prop "DrawnBy", "Hemavardhan Juvvi"
+    Prop "Project", "Ushma compact plate-fin heat exchanger"
+    col = Part.MaterialPropertyValues
+    col(0) = r: col(1) = g: col(2) = b: col(3) = 0.8: col(4) = 1: col(5) = 0.4: col(6) = 0.3: col(7) = 0: col(8) = 0
+    Part.MaterialPropertyValues = col
+    HidePl
+    Part.ForceRebuild3 False
+    Part.ShowNamedView2 "*Isometric", 7
+    Part.ViewZoomtofit2
+    Set m = Part.Extension.CreateMassProperty
+    ' reading the material and density makes SOLIDWORKS apply them before the mass is read
+    Dim nm As String, rho As Double
+    nm = Part.GetMaterialPropertyName2("", db)
+    rho = Part.GetUserPreferenceDoubleValue(7)
+    rho = m.Density
+    v = Part.GetPartBox(True)
+    L num & " mat=" & Part.GetMaterialPropertyName2("", db) & " vol_mm3=" & Format(m.Volume * 1000000000#, "0.000") & " mass_g=" & Format(m.Mass * 1000, "0.00") & " box_mm=" & Format((v(3) - v(0)) * 1000, "0.00") & "x" & Format((v(4) - v(1)) * 1000, "0.00") & "x" & Format((v(5) - v(2)) * 1000, "0.00") & " from " & Format(v(0) * 1000, "0.0") & "," & Format(v(1) * 1000, "0.0") & "," & Format(v(2) * 1000, "0.0")
+    boolstatus = Part.Extension.SaveAs(ROOT & "solidworks\" & num & ".SLDPRT", 0, 1, Nothing, e, w)
+    L "  saved " & boolstatus & " err " & e & " warn " & w
+End Sub
+
+Sub Plate(num As String, desc As String, x As Double, z As Double, t As Double, mat As String)
+    NewPart
+    Sk "Top Plane"
+    Part.SketchManager.CreateCenterRectangle 0, 0, 0, x / 2, z / 2, 0
+    Def
+    Ext(t).Name = "Plate"
+    Pl "Top Plane", t, "STACK"
+    Pl "Right Plane", x / 2, "END_XP"
+    Pl "Right Plane", -x / 2, "END_XN"
+    Pl "Front Plane", z / 2, "EDGE_ZP"
+    Pl "Front Plane", -z / 2, "EDGE_ZN"
+    Fin num, desc, mat, IIf(t > 0.002, 0.85, 0.75), IIf(t > 0.002, 0.86, 0.76), IIf(t > 0.002, 0.88, 0.78)
+End Sub
+
+Function IsS(nm As String) As String
+    IsS = nm & "=" & Part.FeatureByName(nm).IsSuppressed & "; "
+End Function
+
+Sub Sup(nm As String, on_ As Boolean)
+    Dim f As Object
+    Set f = Part.FeatureByName(nm)
+    If f Is Nothing Then L "  ! no feature " & nm
+    Part.ClearSelection2 True
+    f.Select2 False, 0
+    If on_ Then
+        boolstatus = Part.EditSuppress2
+    Else
+        boolstatus = Part.EditUnsuppress2
+    End If
+    Part.ClearSelection2 True
+End Sub
+
+Sub Ribbon(x0 As Double, p As Double, n As Long, h As Double, t As Double, sx As Double)
+    ' closed profile of a square-wave fin: n walls at pitch p, height h, thickness t.
+    ' sx = -1 mirrors the sketch x axis (needed on the Right Plane)
+    Dim xs() As Double, ys() As Double, k As Long, i As Long, c As Long, xl As Double, xr As Double
+    ReDim xs(0 To 8 * n + 8): ReDim ys(0 To 8 * n + 8)
+    ' forward along one face of the ribbon, back along the other
+    c = 0
+    For i = 0 To n - 1
+        xl = x0 + i * p - t / 2: xr = x0 + i * p + t / 2
+        If i Mod 2 = 0 Then            ' wall goes up on its left face
+            If i = 0 Then
+                xs(c) = xl: ys(c) = 0: c = c + 1
+                xs(c) = xl: ys(c) = h: c = c + 1
+            Else
+                xs(c) = xl: ys(c) = t: c = c + 1
+                xs(c) = xl: ys(c) = h: c = c + 1
+            End If
+        Else                            ' wall goes down on its right face
+            xs(c) = xr: ys(c) = h: c = c + 1
+            If i = n - 1 Then
+                xs(c) = xr: ys(c) = 0: c = c + 1
+            Else
+                xs(c) = xr: ys(c) = t: c = c + 1
+            End If
+        End If
+    Next i
+    For i = n - 1 To 0 Step -1
+        xl = x0 + i * p - t / 2: xr = x0 + i * p + t / 2
+        If i Mod 2 = 0 Then
+            xs(c) = xr: ys(c) = h - t: c = c + 1
+            xs(c) = xr: ys(c) = 0: c = c + 1
+        Else
+            xs(c) = xl: ys(c) = 0: c = c + 1
+            xs(c) = xl: ys(c) = h - t: c = c + 1
+        End If
+    Next i
+    Part.SketchManager.AddToDB = True
+    Part.SketchManager.DisplayWhenAdded = False
+    For k = 0 To c - 1
+        i = k + 1: If i = c Then i = 0
+        If Abs(xs(k) - xs(i)) + Abs(ys(k) - ys(i)) > 0.0000001 Then
+            Part.SketchManager.CreateLine sx * xs(k), ys(k), 0, sx * xs(i), ys(i), 0
+        End If
+    Next k
+    Part.SketchManager.DisplayWhenAdded = True
+    Part.SketchManager.AddToDB = False
+    Part.Extension.SelectAll
+    Part.SketchAddConstraints "sgFIXED"
+    L "  ribbon points " & c & " state " & Part.SketchManager.ActiveSketch.GetConstrainedStatus
+    Part.ClearSelection2 True
+End Sub
+
+Sub FinPart(num As String, desc As String, pln As String, sx As Double, p As Double, n As Long, h As Double, t As Double, ls As Double, rows As Long, r As Double, g As Double, b As Double)
+    ' n walls (even), strips of length ls, rows strips (even) along the flow
+    Dim fA As Object, fB As Object, fP As Object, ax As Object, w As Double, cfg As Object, fS As Object
+    NewPart
+    Part.ConfigurationManager.ActiveConfiguration.Name = "Offset strip"
+    w = (n - 1) * p
+    Sk pln
+    Ribbon -w / 2 - p / 4, p, n, h, t, sx
+    Set fA = Ext(ls, 0, False, rows * ls / 2, True)
+    fA.Name = "Strip row A"
+    Sk pln
+    Ribbon -w / 2 + p / 4, p, n, h, t, sx
+    Set fB = Ext(ls, 0, False, rows * ls / 2 - ls, True)
+    fB.Name = "Strip row B"
+    L "  rows made"
+    ' pattern axis along the flow
+    Part.ClearSelection2 True
+    If pln = "Front Plane" Then
+        Part.Extension.SelectByID2 "Right Plane", "PLANE", 0, 0, 0, False, 0, Nothing, 0
+    Else
+        Part.Extension.SelectByID2 "Front Plane", "PLANE", 0, 0, 0, False, 0, Nothing, 0
+    End If
+    Part.Extension.SelectByID2 "Top Plane", "PLANE", 0, 0, 0, True, 0, Nothing, 0
+    boolstatus = Part.InsertAxis2(True)
+    Part.ClearSelection2 True
+    Set ax = Part.FeatureByPositionReverse(0)
+    ax.Name = "FLOW"
+    Part.ClearSelection2 True
+    boolstatus = Part.Extension.SelectByID2("FLOW", "AXIS", 0, 0, 0, False, 1, Nothing, 0)
+    fA.Select2 True, 4
+    fB.Select2 True, 4
+    Set fP = Part.FeatureManager.FeatureLinearPattern5(rows / 2, 2 * ls, 1, 0, (pln = "Front Plane"), False, "NULL", "NULL", True, False, False, False, False, False, True, True, False, False, 0, 0, False, False)
+    If fP Is Nothing Then
+        L "  ! pattern failed"
+    Else
+        fP.Name = "Strip pattern"
+    End If
+    L "  bodies " & (UBound(Part.GetBodies2(0, False)) + 1)
+    Pl "Top Plane", h, "STACK"
+    Part.SetMaterialPropertyName2 "Offset strip", "SOLIDWORKS Materials", "3003 Alloy"
+    ' light configuration for the full assembly: same section and mass, no strip offset
+    Dim cs As Variant
+    boolstatus = Part.AddConfiguration2("Display", "Straight fin for large assemblies", "", True, False, False, True, 256)
+    boolstatus = Part.ShowConfiguration2("Display")
+    L "  active " & Part.ConfigurationManager.ActiveConfiguration.Name
+    Sup "Strip pattern", True
+    Sup "Strip row B", True
+    Sup "Strip row A", True
+    Sk pln
+    Ribbon -w / 2, p, n, h, t, sx
+    Set fS = Ext(rows * ls, 6)
+    fS.Name = "Straight fin"
+    L "  in Display A,B,pattern,straight suppressed: " & IsS("Strip row A") & IsS("Strip row B") & IsS("Strip pattern") & IsS("Straight fin")
+    Part.SetMaterialPropertyName2 "Display", "SOLIDWORKS Materials", "3003 Alloy"
+    Part.ForceRebuild3 False
+    L "  display vol_mm3 " & Format(Part.Extension.CreateMassProperty.Volume * 1000000000#, "0.000")
+    Part.ShowConfiguration2 "Offset strip"
+    Sup "Straight fin", True
+    Sup "Strip row A", False
+    Sup "Strip row B", False
+    Sup "Strip pattern", False
+    Part.ForceRebuild3 False
+    L "  configs A,B,pattern,straight suppressed: " & IsS("Strip row A") & IsS("Strip row B") & IsS("Strip pattern") & IsS("Straight fin")
+    Fin num, desc, "3003 Alloy", r, g, b
+End Sub
+
+Sub main()
+    Set swApp = Application.SldWorks
+    On Error GoTo bad
+    swApp.SetUserPreferenceToggle 8, False
+    swApp.CloseAllDocuments True
+    L "--- fins"
+    FinPart "USH-106", "Coolant offset strip fin", "Right Plane", -1, 0.003, 22, 0.003, 0.0002, 0.006, 50, 0.88, 0.5, 0.25
+    FinPart "USH-105", "Air offset strip fin", "Front Plane", 1, 0.0025, 114, 0.01, 0.00015, 0.006, 14, 0.8, 0.84, 0.9
+    swApp.CloseAllDocuments True
+    L "done"
+    Exit Sub
+bad:
+    L "ERR " & Err.Number & " " & Err.Description
+End Sub

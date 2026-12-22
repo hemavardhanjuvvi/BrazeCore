@@ -1,0 +1,259 @@
+Dim swApp As Object
+Dim Part As Object
+Dim boolstatus As Boolean
+Dim lf As Integer
+Dim asmT As String
+Dim gS As Double
+Dim oriK As Collection
+Const ROOT = "C:\Ushma\"
+Const TP = "C:\ProgramData\SolidWorks\SOLIDWORKS 2026\templates\Part.prtdot"
+Const TA = "C:\ProgramData\SolidWorks\SOLIDWORKS 2026\templates\Assembly.asmdot"
+Const TD = "C:\ProgramData\SolidWorks\SOLIDWORKS 2026\templates\Drawing.drwdot"
+
+Sub L(s As String)
+    lf = FreeFile
+    Open ROOT & "macros\log.txt" For Append As #lf
+    Print #lf, Format(Now, "hh:nn:ss") & " " & s
+    Close #lf
+End Sub
+
+Sub NewPart()
+    Set Part = swApp.NewDocument(TP, 0, 0, 0)
+    Part.Extension.SetUserPreferenceInteger 263, 0, 5
+End Sub
+
+Sub Sk(pl As String)
+    Part.ClearSelection2 True
+    boolstatus = Part.Extension.SelectByID2(pl, "PLANE", 0, 0, 0, False, 0, Nothing, 0)
+    If Not boolstatus Then L "  ! plane not found " & pl
+    Part.SketchManager.InsertSketch True
+    Part.ClearSelection2 True
+End Sub
+
+Sub Def()
+    ' relate and dimension the open sketch to the origin until fully defined
+    Dim r As Long
+    Part.ClearSelection2 True
+    boolstatus = Part.Extension.SelectByID2("Point1@Origin", "EXTSKETCHPOINT", 0, 0, 0, True, 6, Nothing, 0)
+    r = Part.SketchManager.FullyDefineSketch(True, True, 1023, True, 1, Nothing, 1, Nothing, 1, 1)
+    L "  sketch state " & Part.SketchManager.ActiveSketch.GetConstrainedStatus & " (3 = fully defined), call " & r
+    Part.ClearSelection2 True
+End Sub
+
+Function Ext(d As Double, Optional t As Long = 0, Optional rev As Boolean = False, Optional so As Double = 0, Optional flipso As Boolean = False) As Object
+    Dim t0 As Long
+    If so <> 0 Then t0 = 3 Else t0 = 0
+    Set Ext = Part.FeatureManager.FeatureExtrusion3(True, False, rev, t, 0, d, 0, False, False, False, False, 0, 0, False, False, False, False, True, True, True, t0, so, flipso)
+    If Ext Is Nothing Then L "  ! extrude failed"
+End Function
+
+Function Cut(d As Double, Optional t As Long = 0, Optional rev As Boolean = False) As Object
+    Set Cut = Part.FeatureManager.FeatureCut4(True, False, rev, t, 0, d, 0, False, False, False, False, 0, 0, False, False, False, False, False, True, True, True, True, False, 0, 0, False, False)
+    If Cut Is Nothing Then L "  ! cut failed"
+End Function
+
+Sub Pl(base As String, d As Double, nm As String)
+    ' offset plane; negative d goes to the other side
+    Dim f As Object, c As Long
+    Part.ClearSelection2 True
+    boolstatus = Part.Extension.SelectByID2(base, "PLANE", 0, 0, 0, False, 0, Nothing, 0)
+    c = 8
+    If d < 0 Then c = 8 + 256
+    Set f = Part.FeatureManager.InsertRefPlane(c, Abs(d), 0, 0, 0, 0)
+    If f Is Nothing Then
+        L "  ! plane failed " & nm
+    Else
+        f.Name = nm
+    End If
+    Part.ClearSelection2 True
+End Sub
+
+Sub Prop(n As String, v As String)
+    Part.Extension.CustomPropertyManager("").Add3 n, 30, v, 2
+End Sub
+
+Sub HidePl()
+    Dim f As Object
+    Set f = Part.FirstFeature
+    Do While Not f Is Nothing
+        If f.GetTypeName2 = "RefPlane" Or f.GetTypeName2 = "RefAxis" Then
+            f.Select2 False, 0
+            Part.BlankRefGeom
+        End If
+        Set f = f.GetNextFeature
+    Loop
+    Part.ClearSelection2 True
+End Sub
+
+Sub Fin(num As String, desc As String, mat As String, r As Double, g As Double, b As Double)
+    Dim v As Variant, e As Long, w As Long, m As Object, db As String, col As Variant
+    Part.SetMaterialPropertyName2 "", "SOLIDWORKS Materials", mat
+    Prop "PartNo", num
+    Prop "Description", desc
+    Prop "Material", Chr(34) & "SW-Material@" & num & ".SLDPRT" & Chr(34)
+    Prop "Mass", Chr(34) & "SW-Mass@" & num & ".SLDPRT" & Chr(34)
+    Prop "DrawnBy", "Hemavardhan Juvvi"
+    Prop "Project", "Ushma compact plate-fin heat exchanger"
+    col = Part.MaterialPropertyValues
+    col(0) = r: col(1) = g: col(2) = b: col(3) = 0.8: col(4) = 1: col(5) = 0.4: col(6) = 0.3: col(7) = 0: col(8) = 0
+    Part.MaterialPropertyValues = col
+    HidePl
+    Part.ForceRebuild3 False
+    Part.ShowNamedView2 "*Isometric", 7
+    Part.ViewZoomtofit2
+    Set m = Part.Extension.CreateMassProperty
+    ' reading the material and density makes SOLIDWORKS apply them before the mass is read
+    Dim nm As String, rho As Double
+    nm = Part.GetMaterialPropertyName2("", db)
+    rho = Part.GetUserPreferenceDoubleValue(7)
+    rho = m.Density
+    v = Part.GetPartBox(True)
+    L num & " mat=" & Part.GetMaterialPropertyName2("", db) & " vol_mm3=" & Format(m.Volume * 1000000000#, "0.000") & " mass_g=" & Format(m.Mass * 1000, "0.00") & " box_mm=" & Format((v(3) - v(0)) * 1000, "0.00") & "x" & Format((v(4) - v(1)) * 1000, "0.00") & "x" & Format((v(5) - v(2)) * 1000, "0.00") & " from " & Format(v(0) * 1000, "0.0") & "," & Format(v(1) * 1000, "0.0") & "," & Format(v(2) * 1000, "0.0")
+    boolstatus = Part.Extension.SaveAs(ROOT & "solidworks\" & num & ".SLDPRT", 0, 1, Nothing, e, w)
+    L "  saved " & boolstatus & " err " & e & " warn " & w
+End Sub
+
+Sub Plate(num As String, desc As String, x As Double, z As Double, t As Double, mat As String)
+    NewPart
+    Sk "Top Plane"
+    Part.SketchManager.CreateCenterRectangle 0, 0, 0, x / 2, z / 2, 0
+    Def
+    Ext(t).Name = "Plate"
+    Pl "Top Plane", t, "STACK"
+    Pl "Right Plane", x / 2, "END_XP"
+    Pl "Right Plane", -x / 2, "END_XN"
+    Pl "Front Plane", z / 2, "EDGE_ZP"
+    Pl "Front Plane", -z / 2, "EDGE_ZN"
+    Fin num, desc, mat, IIf(t > 0.002, 0.85, 0.75), IIf(t > 0.002, 0.86, 0.76), IIf(t > 0.002, 0.88, 0.78)
+End Sub
+
+Sub main()
+    Dim f As Object, i As Long
+    Set swApp = Application.SldWorks
+    On Error GoTo bad
+    swApp.SetUserPreferenceToggle 8, False
+    swApp.CloseAllDocuments True
+    L "--- tank"
+    ' TANK: rim on Right Plane, half round towards +X, mid height on Top Plane
+    NewPart
+    Sk "Top Plane"
+    Part.SketchManager.AddToDB = True
+    Part.SketchManager.CreateLine 0, -0.042, 0, 0, 0.042, 0
+    Part.SketchManager.CreateArc 0, 0, 0, 0, -0.042, 0, 0, 0.042, 0, 1
+    Part.SketchManager.AddToDB = False
+    Def
+    Ext(0.2134, 6).Name = "D-section"
+    Part.ClearSelection2 True
+    boolstatus = Part.Extension.SelectByRay(-0.05, 0.03, 0.005, 1, 0, 0, 0.0005, 2, False, 1, 0)
+    L "  rim face " & boolstatus
+    Part.InsertFeatureShell 0.003, False
+    Part.FeatureByPositionReverse(0).Name = "3 mm wall"
+    Pl "Right Plane", 0.05, "PORT_SEAT"
+    Pl "Right Plane", 0.048, "PLUG_SEAT"
+    Pl "Top Plane", 0.065, "PORT_CL"
+    Pl "Top Plane", -0.088, "PLUG_CL"
+    ' sketch x on a +X offset plane runs along -Z, sketch y along +Y
+    Sk "PORT_SEAT"
+    Part.SketchManager.AddToDB = True
+    Part.SketchManager.CreateCircleByRadius 0, 0.065, 0, 0.017
+    Part.SketchManager.AddToDB = False
+    Def
+    Set f = Ext(0.01, 11, True): f.Name = "Port boss"
+    Sk "PORT_SEAT"
+    Part.SketchManager.AddToDB = True
+    Part.SketchManager.CreateCircleByRadius 0, 0.065, 0, 0.01
+    Part.SketchManager.AddToDB = False
+    Def
+    Cut(0.02).Name = "Port bore 20"
+    Sk "PLUG_SEAT"
+    Part.SketchManager.AddToDB = True
+    Part.SketchManager.CreateCircleByRadius 0, -0.088, 0, 0.01
+    Part.SketchManager.AddToDB = False
+    Def
+    Set f = Ext(0.01, 11, True): f.Name = "Drain-vent boss"
+    Sk "PLUG_SEAT"
+    Part.SketchManager.AddToDB = True
+    Part.SketchManager.CreateCircleByRadius 0, -0.088, 0, 0.005
+    Part.SketchManager.AddToDB = False
+    Def
+    Cut(0.02).Name = "M10x1 tapped hole"
+    L "  bodies " & (UBound(Part.GetBodies2(0, False)) + 1)
+    Fin "USH-107", "Coolant tank, half round", "5052-O", 0.82, 0.84, 0.86
+
+    ' HOSE BARB: axis on X, seat on Right Plane
+    L "--- hose barb"
+    NewPart
+    Sk "Front Plane"
+    Part.SketchManager.AddToDB = True
+    Dim q As Variant
+    q = Array(-8, 8, -8, 10, 0, 10, 0, 14, 4, 14, 4, 11, 15, 9.5, 18, 9.5, 18, 11, 24, 9.5, 27, 9.5, 27, 11, 33, 9.5, 36, 9.5, 36, 11, 42, 9.5, 45, 9.5, 45, 8, -8, 8)
+    For i = 0 To UBound(q) - 3 Step 2
+        Part.SketchManager.CreateLine q(i) / 1000, q(i + 1) / 1000, 0, q(i + 2) / 1000, q(i + 3) / 1000, 0
+    Next i
+    Part.SketchManager.CreateCenterLine -0.012, 0, 0, 0.05, 0, 0
+    Part.SketchManager.AddToDB = False
+    Def
+    Part.ClearSelection2 True
+    boolstatus = Part.Extension.SelectByID2("", "SKETCHSEGMENT", 0.02, 0, 0, False, 16, Nothing, 0)
+    L "  axis " & boolstatus
+    Set f = Part.FeatureManager.FeatureRevolve2(True, True, False, False, False, False, 0, 0, 6.28318530717959, 0, False, False, 0, 0, 0, 0, 0, True, True, True)
+    If f Is Nothing Then
+        L "  ! revolve failed"
+    Else
+        f.Name = "Barb profile"
+    End If
+    Fin "USH-108", "Hose barb, 19 mm hose, weld-on", "6061-T6 (SS)", 0.25, 0.45, 0.85
+
+    ' PLUG
+    L "--- plug"
+    NewPart
+    Sk "Right Plane"
+    Part.SketchManager.AddToDB = True
+    Part.SketchManager.CreateCircleByRadius 0, 0, 0, 0.009
+    Part.SketchManager.AddToDB = False
+    Def
+    Ext(0.0015).Name = "Collar"
+    Sk "Right Plane"
+    Part.SketchManager.AddToDB = True
+    Part.SketchManager.CreateCircleByRadius 0, 0, 0, 0.005
+    Part.SketchManager.AddToDB = False
+    Def
+    Ext(0.009, 0, True).Name = "M10x1 shank"
+    Sk "Right Plane"
+    Part.SketchManager.AddToDB = True
+    Part.SketchManager.CreatePolygon 0, 0, 0, 0, 0.0080829, 0, 6, True
+    Part.SketchManager.AddToDB = False
+    Def
+    Ext(0.0075).Name = "Hex 14 AF"
+    Fin "USH-109", "Drain and vent plug, M10x1", "6061-T6 (SS)", 0.9, 0.7, 0.2
+
+    ' MOUNTING RAIL: seat on Top Plane, front face on Front Plane, body towards -Z
+    L "--- rail"
+    NewPart
+    Sk "Right Plane"
+    Part.SketchManager.AddToDB = True
+    Part.SketchManager.CreateLine 0, 0, 0, 0.04, 0, 0
+    Part.SketchManager.CreateLine 0.04, 0, 0, 0.04, 0.003, 0
+    Part.SketchManager.CreateLine 0.04, 0.003, 0, 0.003, 0.003, 0
+    Part.SketchManager.CreateLine 0.003, 0.003, 0, 0.003, 0.03, 0
+    Part.SketchManager.CreateLine 0.003, 0.03, 0, 0, 0.03, 0
+    Part.SketchManager.CreateLine 0, 0.03, 0, 0, 0, 0
+    Part.SketchManager.AddToDB = False
+    Def
+    Ext(0.24, 6).Name = "Angle 40x30x3"
+    Sk "Front Plane"
+    Part.SketchManager.AddToDB = True
+    For i = -1 To 1
+        Part.SketchManager.CreateSketchSlot 0, 0, 0.007, i * 0.1 - 0.004, 0.017, 0, i * 0.1 + 0.004, 0.017, 0, 0, 0, 0, 1, False
+    Next i
+    Part.SketchManager.AddToDB = False
+    Def
+    Cut(0.01, 1).Name = "Slots 7x15"
+    L "  faces " & Part.GetBodies2(0, False)(0).GetFaceCount
+    Fin "USH-110", "Mounting rail", "5052-H32", 0.35, 0.37, 0.42
+    swApp.CloseAllDocuments True
+    L "done"
+    Exit Sub
+bad:
+    L "ERR " & Err.Number & " " & Err.Description
+End Sub
