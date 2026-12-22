@@ -3,6 +3,7 @@
   "use strict";
   const DESIGN = { W: 0.300, D: 0.084, Nair: 14, bar: 0.008, sheet: 0.0008, side: 0.003, k: 167, air: { p: 0.0025, h: 0.0100, t: 0.00015, l: 0.006 }, liq: { p: 0.0030, h: 0.0030, t: 0.00020, l: 0.006 } };
   const JOB = { air: 0.30, coolant: 15, hot: 65, cold: 35 }; // m³/s at inlet density, L/min, °C, °C
+  const PORT = 0.016; // bore of the hose barbs. A port loses its dynamic pressure once entering and half of it leaving.
   const LIMITS = { heat: 5000, air: 200, liquid: 20e3, size: [0.500, 0.220, 0.090] };
 
   // Fluid properties: polynomials in (T - 50) / 50 fitted to CoolProp from 10 to 95 °C, V viscosity, C specific heat, L conductivity, D density.
@@ -38,7 +39,7 @@
     }
     const { cs } = r, H = height(g), sg = cs.Ac / (g.W * H), ri = air(job.cold).rho, ro = air(r.cold).rho, Kc = 0.42 * (1 - sg * sg) + 0.4, Ke = (1 - sg) ** 2;
     r.dpAir = cs.G ** 2 / (2 * ri) * ((Kc + 1 - sg * sg) + 2 * (ri / ro - 1) + 4 * cs.f * g.D / cs.Dh * ri / r.rho - (1 - sg * sg - Ke) * ri / ro);
-    r.dpLiq = r.hs.dp; r.size = [g.W + 0.190, H, g.D]; r.H = H; return r;
+    r.dpLiq = r.hs.dp; const v = job.coolant / 60000 / (Math.PI / 4 * PORT ** 2); r.dpPorts = 1.5 * glycol(job.hot).rho * v * v / 2; r.size = [g.W + 0.190, H, g.D]; r.H = H; return r;
   }
 
   // Local temperatures over one layer: coolant runs along x, air along z, neither mixes sideways.

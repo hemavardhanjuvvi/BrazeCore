@@ -13,6 +13,8 @@ import pytest
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "calc"))
+import layers  # noqa: E402
+import numpy as np  # noqa: E402
 import sizing  # noqa: E402
 
 node = shutil.which("node")
@@ -85,3 +87,25 @@ def test_mesh_has_the_size_of_the_cad_parts():
     tank = next(p for p in m["parts"] if p["name"] == "USH-107")
     y = pos[3 * tank["vert"][0] + 1 : 3 * sum(tank["vert"]) : 3]
     assert max(y) - min(y) == pytest.approx(sizing.geom() * 1000, abs=0.02)
+
+
+def test_layer_by_layer_model_confirms_the_sizing():
+    even = layers.solve()
+    assert even["Q"] == pytest.approx(sizing.rate()["Q"], rel=0.005)
+    assert layers.solve(n=80)["Q"] == pytest.approx(even["Q"], rel=1e-4)
+    assert even["out"] == pytest.approx(even["out"][::-1])  # the stack is symmetric
+    assert even["out"][0] > even["out"][7]  # an outer layer has air on one side only
+
+
+def test_inlet_jet_is_the_one_described_in_the_readme():
+    p, hit, flows = layers.jet()
+    assert flows.sum() == pytest.approx(sizing.rate()["mh"], rel=1e-6)
+    assert (round(p["v"], 2), round(p["dynamic"], -1), hit.sum()) == (1.24, 800, 2)
+    assert flows[hit].sum() / flows.sum() == pytest.approx(0.37, abs=0.005)
+    assert layers.solve(flows)["Q"] == pytest.approx(5630, abs=10)
+    assert np.ptp(layers.split(0.2593, np.zeros(15), [8.4e-4, 3520, 0.41, 1030])) < 1e-9  # no jet, no difference
+
+
+@needs_node
+def test_page_adds_the_same_port_loss():
+    assert js("return B.rate().dpPorts") == pytest.approx(layers.jet()[0]["loss"], rel=1e-6)

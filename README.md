@@ -28,11 +28,12 @@ Design an air-cooled heat exchanger for the coolant loop of a power electronics 
 | Heat rejected | 5.0 kW | 5.8 kW |
 | Air pressure loss, core | ≤ 200 Pa | 167 Pa |
 | Coolant pressure loss, core | ≤ 20 kPa | 0.27 kPa |
+| Coolant pressure loss, core and both ports | not specified | 1.5 kPa |
 | Size without rails | ≤ 500 × 220 × 90 mm | 490 × 213.4 × 84 mm |
 | Dry mass | not specified | 4.85 kg |
 | Outlet temperatures | not specified | coolant 58.6 °C, air 51.8 °C |
 
-These are calculated values. Nothing has been built or tested. The two correlations used are normally quoted to within about 20 %. With heat transfer 20 % lower and friction 20 % higher than predicted, the unit still rejects 5.1 kW at 192 Pa.
+These are calculated values. Nothing has been built or tested. The two correlations used are normally quoted to within about 20 %. With heat transfer 20 % lower and friction 20 % higher than predicted, the unit still rejects 5.1 kW at 192 Pa. That holds if every coolant layer gets the same flow; see [the inlet jet](#the-weak-spot-the-inlet-jet) for what happens if they do not.
 
 Off-design, with the coolant side unchanged:
 
@@ -62,6 +63,23 @@ Coolant fin, close up:
 **The flat end caps are the critical part.** They reach 56 MPa at test pressure against a 65 MPa yield, a factor of 1.17. That is acceptable for a one-off hydrostatic test, and it is the first place to add thickness if the pressure rating goes up.
 
 **One tank drawing, used twice.** The second tank is the same part turned 180°. That puts the outlet low, the drain at the bottom of one tank and the vent at the top of the other.
+
+## The weak spot: the inlet jet
+
+`calc/sizing.py` assumes that all 15 coolant layers get the same flow. `calc/layers.py` checks that by solving the core layer by layer, and it finds a weakness in the design.
+
+Coolant leaves the 16 mm bore of the hose barb at 1.24 m/s. That gives it a dynamic pressure of 800 Pa, three times what the core itself takes to flow through. The port sits 39 mm from the core face, so the jet arrives almost undiminished, and the layers in front of it take more than their share.
+
+| Case | Heat rejected |
+|---|---|
+| `sizing.py`, all layers alike | 5.81 kW |
+| Layer by layer, even flow | 5.79 kW |
+| Two layers take the full force of the jet: 37 % of the flow goes through them | 5.63 kW |
+| The same jet, heat transfer 20 % lower than predicted and friction 20 % lower | **4.94 kW** |
+
+The jet alone costs 3 %, because the air side sets the heat. Stacked with the worst formula error, the unit misses its 5 kW by about 1 %. The jet case is an upper bound: it puts the whole dynamic pressure on the full width of both layers.
+
+The fix is a wider bore. At 20 mm the dynamic pressure falls to 330 Pa, and the last row rises to 5.09 kW. A small deflector plate in front of the port should help in the same way. The CAD still has the 16 mm bore.
 
 ## Strength summary
 
@@ -106,7 +124,7 @@ Limits are minimum annealed yield strengths, because brazing and welding remove 
 | `tools/` | Exports the CAD parts in the live page from the STEP file |
 | `macros/` | SOLIDWORKS macros that rebuild the parts, assemblies and drawings |
 
-Run the calculations with `pip install CoolProp`, then `python calc/sizing.py` and `python calc/strength.py`. The tests need `pip install pytest CoolProp` and Node, then `pytest`. To rebuild the model, set `ROOT` at the top of each macro to a folder that contains empty `macros`, `solidworks`, `drawings` and `images` folders, then run them in number order. USH-D07 is drawn separately and is not produced by the macros.
+Run the calculations with `pip install CoolProp`, then `python calc/sizing.py`, `python calc/layers.py` and `python calc/strength.py`. The tests need `pip install pytest CoolProp` and Node, then `pytest`. To rebuild the model, set `ROOT` at the top of each macro to a folder that contains empty `macros`, `solidworks`, `drawings` and `images` folders, then run them in number order. USH-D07 is drawn separately and is not produced by the macros.
 
 ## Reference
 
