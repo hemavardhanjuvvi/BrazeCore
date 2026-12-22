@@ -2,6 +2,8 @@
 
 A compact plate-fin heat exchanger, taken from a problem statement through thermal sizing and strength checks to a full SOLIDWORKS assembly and a drawing set.
 
+**Try it live: [hemu171.github.io/BrazeCore](https://hemu171.github.io/BrazeCore/).** Turn the unit in 3D, take it apart, and change the design while the sizing is worked out again.
+
 ![Assembly](images/assembly_iso.png)
 
 ## Problem statement
@@ -100,9 +102,11 @@ Limits are minimum annealed yield strengths, because brazing and welding remove 
 | `drawings/` | PDF, DWG and SLDDRW |
 | `step/` | STEP files for other CAD systems |
 | `calc/` | Thermal rating and strength checks in Python |
+| `demo/` | The live page. Its JavaScript sizing is tested against `calc/sizing.py` |
+| `tools/` | Exports the CAD parts in the live page from the STEP file |
 | `macros/` | SOLIDWORKS macros that rebuild the parts, assemblies and drawings |
 
-Run the calculations with `pip install CoolProp`, then `python calc/sizing.py` and `python calc/strength.py`. To rebuild the model, set `ROOT` at the top of each macro to a folder that contains empty `macros`, `solidworks`, `drawings` and `images` folders, then run them in number order. USH-D07 is drawn separately and is not produced by the macros.
+Run the calculations with `pip install CoolProp`, then `python calc/sizing.py` and `python calc/strength.py`. The tests need `pip install pytest CoolProp` and Node, then `pytest`. To rebuild the model, set `ROOT` at the top of each macro to a folder that contains empty `macros`, `solidworks`, `drawings` and `images` folders, then run them in number order. USH-D07 is drawn separately and is not produced by the macros.
 
 ## Reference
 

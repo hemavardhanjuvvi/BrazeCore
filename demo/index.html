@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BrazeCore: can 5 kW leave through a box 9 cm deep?</title>
+<meta name="description" content="Turn a plate-fin heat exchanger in 3D, take it apart, and change the design while the sizing is worked out live.">
+<style>
+  :root { --bg:#f4f5f3; --ink:#1b2126; --soft:#5a646c; --line:#d3d8d8; --panel:#fff; --a:#a8471c; --mid:#8b959c; --bad:#b3261e; --good:#2f6b46; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14171a; --ink:#e9ecee; --soft:#9ea8af; --line:#30373c; --panel:#1d2226; --a:#f0915f; --mid:#7d8890; --bad:#ff8f85; --good:#7fca9a; } }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 "Segoe UI", system-ui, sans-serif }
+  main { max-width:1180px; margin:0 auto; padding:26px 16px 48px }
+  h1 { font-size:1.7rem; line-height:1.2; margin:0 0 6px; text-wrap:balance } h2 { font-size:1.02rem; margin:0 0 8px }
+  p { margin:0 0 12px; max-width:72ch } .soft { color:var(--soft); font-size:.92rem }
+  .top { display:grid; grid-template-columns:minmax(0,1fr) 350px; gap:32px; margin-top:18px; align-items:start }
+  @media (max-width:900px) { .top { grid-template-columns:minmax(0,1fr); gap:22px } }
+  #stage { position:relative; aspect-ratio:10/7.1 } #stage canvas { position:absolute; inset:0; width:100%; height:100% } #over, #under { pointer-events:none } #unit { touch-action:pan-y; cursor:grab } #unit:active { cursor:grabbing }
+  #stage img { width:100%; border-radius:6px }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 10px }
+  button { font:inherit; font-size:.93rem; padding:7px 13px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink); cursor:pointer }
+  button[aria-pressed=true] { background:var(--ink); border-color:var(--ink); color:var(--bg) } button:disabled { opacity:.45; cursor:default }
+  :focus-visible { outline:2px solid var(--a); outline-offset:2px }
+  .scale { display:flex; align-items:center; gap:10px; font-size:.92rem; color:var(--soft); margin-bottom:8px; font-variant-numeric:tabular-nums } .scale i { width:150px; height:10px; border-radius:2px; background:linear-gradient(90deg,#242c86,#8a2c8f 30%,#d14e6a 55%,#f58f46 78%,#fbdc5a) }
+  .big { font-size:2.7rem; font-weight:650; line-height:1; font-variant-numeric:tabular-nums } .says { margin:8px 0 6px; font-size:1.05rem }
+  table { border-collapse:collapse; width:100%; font-size:.93rem; margin:10px 0 18px; font-variant-numeric:tabular-nums } td, th { padding:5px 0; border-bottom:1px solid var(--line); text-align:left; font-weight:400; vertical-align:top } td:nth-child(2) { text-align:right; padding-right:12px; white-space:nowrap } td:nth-child(3) { color:var(--soft); white-space:nowrap }
+  td b { font-weight:600 } .no td b, .no .mark { color:var(--bad) } .mark { color:var(--good); display:inline-block; width:1.3em; font-weight:700 }
+  label { display:grid; grid-template-columns:1fr auto; margin-bottom:9px; font-size:.95rem } label output { color:var(--soft); font-variant-numeric:tabular-nums }
+  input[type=range] { grid-column:1/-1; width:100%; accent-color:var(--a); margin:3px 0 0 }
+  .charts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:32px; margin-top:26px; padding-top:20px; border-top:1px solid var(--line) } .charts canvas { display:block; width:100%; height:210px }
+  @media (max-width:700px) { .charts { grid-template-columns:minmax(0,1fr) } }
+  a { color:var(--a) }
+</style>
+</head>
+<body>
+<main>
+  <h1>Can 5 kW leave through a box 9 cm deep?</h1>
+  <p>This heat exchanger cools the electronics in a power cabinet. Hot coolant crosses it in thin layers, air blows through the layers in between, and the two never touch. Change the design or the job, and the sizing is worked out again.</p>
+  <div class="top">
+    <div>
+      <div id="stage"><canvas id="under"></canvas><canvas id="unit" tabindex="0" role="img" aria-label="3D model of the heat exchanger. Arrow keys turn it."></canvas><canvas id="over"></canvas></div>
+      <div class="bar" role="group" aria-label="View"><button data-view="whole" aria-pressed="true">Whole unit</button><button data-view="apart" aria-pressed="false">Taken apart</button><button data-view="fins" aria-pressed="false">Fins, close up</button><button id="heat" aria-pressed="true" style="margin-left:auto">Show temperature</button></div>
+      <div class="scale" id="legend"><span id="lo"></span><i></i><span id="hi"></span><span>metal temperature</span></div>
+      <p class="soft" id="caption"></p>
+    </div>
+    <div>
+      <div aria-live="polite"><div class="big" id="Q"></div><p class="says" id="says"></p></div>
+      <table><tbody id="checks"></tbody></table>
+      <h2>The design</h2>
+      <label>Air layers <output id="oN"></output><input id="N" type="range" min="8" max="20" step="1"></label>
+      <label>Core width <output id="oW"></output><input id="W" type="range" min="200" max="380" step="5"></label>
+      <label>Gap between air fins <output id="oP"></output><input id="P" type="range" min="1.5" max="3.8" step="0.1"></label>
+      <h2 style="margin-top:16px">The job</h2>
+      <label>Air flow <output id="oA"></output><input id="A" type="range" min="0.10" max="0.50" step="0.01"></label>
+      <label>Coolant flow <output id="oL"></output><input id="L" type="range" min="8" max="30" step="1"></label>
+      <label>Coolant arrives at <output id="oH"></output><input id="H" type="range" min="55" max="85" step="1"></label>
+      <label>Air arrives at <output id="oC"></output><input id="C" type="range" min="15" max="45" step="1"></label>
+      <button id="reset">Back to the drawn design</button>
+    </div>
+  </div>
+  <div class="charts">
+    <div><h2>Heat carried away, kW</h2><canvas id="c1" role="img" aria-label="Heat against air flow"></canvas></div>
+    <div><h2>Air pressure lost in the core, Pa</h2><canvas id="c2" role="img" aria-label="Air pressure loss against air flow"></canvas></div>
+  </div>
+  <p class="soft" style="margin-top:20px">Everything here is calculated. Nothing has been built or tested. The fan is assumed to deliver the air flow you set. Tanks, hose connections and rails are the CAD parts; the layers are redrawn from the same dimensions, with straight fins in the first two views. Drawings, CAD files and strength checks: <a href="https://github.com/hemu171/BrazeCore">github.com/hemu171/BrazeCore</a></p>
+</main>
+<script src="sizing.js"></script>
+<script src="model.js"></script>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id), css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim(), { DESIGN, JOB, LIMITS, rate, field } = BrazeCore, NB = "\u00a0", deg = (t, d = 0) => `${t.toFixed(d)}${NB}°C`;
+const START = { N: 14, W: 300, P: 2.5, A: 0.30, L: 15, H: 65, C: 35 };
+let parts, gl, prog, lineProg, buf = {}, counts = {}, view = "whole", apart = 0, showHeat = true, yaw = 0.6, pitch = 0.36, dirty = true, stale = true, last = 0, touched = false, now, model, job, design, spread = 0, broken = false;
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const VS = `attribute vec3 p, o, q, c; attribute float t; uniform mat3 m; uniform vec4 fit; uniform float apart; varying vec3 N, C; varying float T;
+void main(){ vec3 v = m * (p + o * apart - vec3(0., fit.z, 0.)); N = m * q; C = c; T = t; gl_Position = vec4(v.xy * fit.xy, -v.z / fit.w, 1.); }`;
+const FS = `precision mediump float; varying vec3 N, C; varying float T; uniform float heat;
+vec3 ramp(float x){ vec3 a = vec3(.141,.173,.525), b = vec3(.541,.173,.561), c = vec3(.820,.306,.416), d = vec3(.961,.561,.275), e = vec3(.984,.863,.353);
+  return x < .3 ? mix(a, b, x / .3) : x < .55 ? mix(b, c, (x - .3) / .25) : x < .78 ? mix(c, d, (x - .55) / .23) : mix(d, e, (x - .78) / .22); }
+void main(){ vec3 n = normalize(N); if (n.z < 0.) n = -n; float k = max(dot(n, vec3(-.36, .62, .70)), 0.); vec3 c = T < -.5 ? C : mix(C, ramp(clamp(T, 0., 1.)), heat); gl_FragColor = vec4(c * (.50 + .56 * k), 1.); }`;
+const LV = `attribute vec3 p, o; attribute float a; uniform mat3 m; uniform vec4 fit; uniform float apart; varying float A; void main(){ vec3 v = m * (p + o * apart - vec3(0., fit.z, 0.)); A = a; gl_Position = vec4(v.xy * fit.xy, -v.z / fit.w - .0012, 1.); }`;
+const LF = `precision mediump float; varying float A; void main(){ float a = A * .62; gl_FragColor = vec4(vec3(.07, .08, .10) * a, a); }`;
+function program(vs, fs) { const p = gl.createProgram(); for (const [k, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const h = gl.createShader(k); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(h)); gl.attachShader(p, h); } gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  return { p, at: (n) => gl.getAttribLocation(p, n), u: Object.fromEntries(["m", "fit", "apart", "heat"].map((n) => [n, gl.getUniformLocation(p, n)])) }; }
+function setup() { const c = $("unit"); c.addEventListener("webglcontextlost", (e) => { e.preventDefault(); picture(); }); gl = c.getContext("webgl", { alpha: true, antialias: true }); if (!gl || !gl.getExtension("OES_element_index_uint")) throw new Error("WebGL is not available"); prog = program(VS, FS); lineProg = program(LV, LF); for (const k of ["fv", "fi", "lv", "li"]) buf[k] = gl.createBuffer(); }
+function picture() { broken = true; $("stage").innerHTML = '<img src="assembly_iso.png" alt="The heat exchanger, rendered in SOLIDWORKS">'; $("stage").style.aspectRatio = "auto"; document.querySelector(".bar").style.display = $("legend").style.display = "none"; $("caption").textContent = "3D is not available in this browser, so this is a picture of the CAD model. The sizing below still works."; }
+
+function build() { // geometry and colours for the current numbers
+  const f = field(now, job), mid = { wall: f.wall(0.5, 0.5), air: f.air(0.5, 0.5) }, mh = now.cs.m * now.cs.gap / 2, fins = view === "fins", lo = fins ? mid.air + (mid.wall - mid.air) / Math.cosh(mh) : job.cold, hi = fins ? mid.wall : job.hot;
+  const heat = { wall: f.wall, air: f.air, finAir: now.cs.ef, hotIn: job.hot, hotOut: now.hot, mid, mh, scale: (T) => Math.max(0, Math.min(1, (T - lo) / (hi - lo))) };
+  model = fins ? closeUp(design, heat) : wholeUnit(design, parts, heat); $("lo").textContent = deg(lo, fins ? 1 : 0); $("hi").textContent = deg(hi, fins ? 1 : 0); spread = fins ? hi - lo : 0; caption();
+  const send = (b, data, kind) => { gl.bindBuffer(kind, buf[b]); gl.bufferData(kind, data, gl.DYNAMIC_DRAW); };
+  send("fv", model.faces.v.subarray(0, model.faces.nv * 13), gl.ARRAY_BUFFER); send("fi", model.faces.i.subarray(0, model.faces.ni), gl.ELEMENT_ARRAY_BUFFER); send("lv", model.lines.v.subarray(0, model.lines.nv * 7), gl.ARRAY_BUFFER); send("li", model.lines.i.subarray(0, model.lines.ni), gl.ELEMENT_ARRAY_BUFFER); counts = { f: model.faces.ni, l: model.lines.ni };
+}
+function axes() { const c = Math.cos(yaw), s = Math.sin(yaw), e = Math.cos(pitch), h = Math.sin(pitch); return [[c, 0, -s], [-s * h, e, -c * h], [s * e, h, c * e]]; }
+function frame(w, h) { // pixels per millimetre and the height the camera looks at
+  const e = apart * apart * (3 - 2 * apart), fins = view === "fins", L = fins ? 50 : model.W + 300 + 236 * e, D = fins ? 50 : model.D + 40, up = fins ? 27 : model.H + 66 + 170 * e, c = Math.abs(Math.cos(yaw)), q = Math.abs(Math.sin(yaw)), t = Math.abs(Math.sin(pitch));
+  const wide = Math.max(0.86 * L, L * c + D * q), high = Math.max(up * 0.94 + L * 0.17, up * Math.cos(pitch) + (L * q + D * c) * t); return { e: fins ? 1 : e, k: Math.min(w / wide, h / high), y: fins ? model.middle : model.H / 2 + 47 * e }; }
+function render() {
+  const c = $("unit"), z = Math.min(2, devicePixelRatio || 1), w = Math.round(c.clientWidth * z), h = Math.round(c.clientHeight * z); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  if (stale) { stale = false; build(); } const R = axes(), { e, k, y } = frame(c.clientWidth, c.clientHeight), m = [0, 1, 2].flatMap((j) => R.map((r) => r[j]));
+  gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
+  const draw = (P, v, i, layout, stride, mode, count) => { gl.useProgram(P.p); gl.bindBuffer(gl.ARRAY_BUFFER, buf[v]); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buf[i]); for (let a = 0; a < 5; a++) gl.disableVertexAttribArray(a); let o = 0; for (const [n, s] of layout) { const a = P.at(n); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, s, gl.FLOAT, false, stride * 4, o * 4); o += s; }
+    gl.uniformMatrix3fv(P.u.m, false, m); gl.uniform4f(P.u.fit, 2 * k / c.clientWidth, 2 * k / c.clientHeight, y, view === "fins" ? 80 : 900); gl.uniform1f(P.u.apart, e); if (P.u.heat) gl.uniform1f(P.u.heat, showHeat ? 1 : 0); gl.drawElements(mode, count, gl.UNSIGNED_INT, 0); };
+  gl.disable(gl.BLEND); draw(prog, "fv", "fi", [["p", 3], ["o", 3], ["q", 3], ["c", 3], ["t", 1]], 13, gl.TRIANGLES, counts.f); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); draw(lineProg, "lv", "li", [["p", 3], ["o", 3], ["a", 1]], 7, gl.LINES, counts.l); arrows(R, k, y, e);
+}
+function fit2d(c) { const z = Math.min(2, devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight; if (c.width !== Math.round(w * z)) c.width = Math.round(w * z); if (c.height !== Math.round(h * z)) c.height = Math.round(h * z); const g = c.getContext("2d"); g.setTransform(z, 0, 0, z, 0, 0); g.clearRect(0, 0, w, h); return [g, w, h]; }
+function arrows(R, k, cy, e) { // flows with their temperatures; an arrow behind the model shows through as a dashed line
+  const [front, w, h] = fit2d($("over")), [back] = fit2d($("under")), P = (p) => [w / 2 + k * R[0].reduce((s, r, i) => s + r * (p[i] - (i === 1 ? cy : 0)), 0), h / 2 - k * R[1].reduce((s, r, i) => s + r * (p[i] - (i === 1 ? cy : 0)), 0)], fins = view === "fins", X = model.W / 2, Z = model.D / 2, H = model.H, F = (x) => css(x);
+  const list = fins ? [[[0, 9.6, Z + 13], [0, 9.6, Z + 2], "air", 1], [[0, 9.6, -Z - 2], [0, 9.6, -Z - 13], "", 0], [[X + 13, 2.3, 0], [X + 2, 2.3, 0], "coolant", 1], [[-X - 2, 2.3, 0], [-X - 13, 2.3, 0], "", 0]]
+    : [[[0, H / 2, Z + 118], [0, H / 2, Z + 26], `air in ${deg(job.cold)}`, 1], [[0, H / 2, -Z - 26], [0, H / 2, -Z - 118], `air out ${deg(now.cold)}`, 0], [[X + 95 + 128 * e + 54, H - 41.7, 0], [X + 95 + 128 * e + 8, H - 41.7, 0], `coolant in ${deg(job.hot)}`, 1], [[-X - 95 - 128 * e - 8, 41.7, 0], [-X - 95 - 128 * e - 54, 41.7, 0], `coolant out ${deg(now.hot)}`, 0]];
+  for (const [a, b, text, into] of list) { const mid = [0, 1, 2].map((i) => (a[i] + b[i]) / 2), depth = mid[0] * R[2][0] + mid[2] * R[2][2], g = depth > -4 ? front : back, p = P(a), q = P(b), l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l < 9) continue; const ux = (q[0] - p[0]) / l, uy = (q[1] - p[1]) / l;
+    const shaft = (g) => { g.strokeStyle = g.fillStyle = F("--ink"); g.lineWidth = 2.5; g.lineCap = "round"; g.beginPath(); g.moveTo(...p); g.lineTo(q[0] - 7 * ux, q[1] - 7 * uy); g.stroke(); g.setLineDash([]); g.beginPath(); g.moveTo(...q); g.lineTo(q[0] - 12 * ux - 5.5 * uy, q[1] - 12 * uy + 5.5 * ux); g.lineTo(q[0] - 12 * ux + 5.5 * uy, q[1] - 12 * uy - 5.5 * ux); g.fill(); };
+    shaft(g); if (g === back) { front.save(); front.globalAlpha = 0.5; front.setLineDash([2, 6]); shaft(front); front.restore(); }
+    if (!text) continue; front.font = "600 14px Segoe UI, system-ui, sans-serif"; front.textBaseline = "middle"; front.textAlign = "center"; const tw = front.measureText(text).width / 2, x = Math.max(tw + 4, Math.min(w - tw - 4, (p[0] + q[0]) / 2)), yy = text.startsWith("coolant in") ? Math.min(h - 10, Math.max(p[1], q[1]) + 14) : Math.max(10, Math.min(p[1], q[1]) - 13); front.lineWidth = 4; front.lineJoin = "round"; front.strokeStyle = F("--bg"); front.strokeText(text, x, yy); front.fillStyle = F("--ink"); front.fillText(text, x, yy);
+  }
+}
+
+const read = () => Object.fromEntries(Object.keys(START).map((k) => [k, +$(k).value]));
+const jobOf = (s, air = s.A) => ({ air, coolant: s.L, hot: s.H, cold: s.C }), designOf = (s) => ({ ...DESIGN, Nair: s.N, W: s.W / 1000, air: { ...DESIGN.air, p: s.P / 1000 } }), list = (a) => (a.length > 1 ? `${a.slice(0, -1).join(", ")} and ${a.at(-1)}` : a[0]);
+function update() {
+  const s = read(); job = jobOf(s); design = designOf(s); now = rate(design, job); const lowQ = rate(design, job, 0.8, 1.2).Q, highQ = rate(design, job, 1.2, 0.8).Q, mm = now.size.map((v) => v * 1000), kw = (q) => (q / 1000).toFixed(1);
+  $("oN").value = s.N; $("oW").value = `${s.W}${NB}mm`; $("oP").value = `${(s.P - 0.15).toFixed(2)}${NB}mm`; $("oA").value = `${s.A.toFixed(2)}${NB}m³/s`; $("oL").value = `${s.L}${NB}L/min`; $("oH").value = deg(s.H); $("oC").value = deg(s.C);
+  const ok = { heat: now.Q >= LIMITS.heat, air: now.dpAir <= LIMITS.air, liquid: now.dpLiq <= LIMITS.liquid, length: now.size[0] <= LIMITS.size[0] + 1e-9, height: now.size[1] <= LIMITS.size[1] + 1e-9 }, names = { heat: "heat", air: "air pressure loss", liquid: "coolant pressure loss", length: "length", height: "height" }, failed = Object.keys(ok).filter((k) => !ok[k]);
+  $("Q").textContent = `${kw(now.Q)} kW`; $("says").innerHTML = (failed.length ? `Fails on <b style="color:var(--bad)">${list(failed.map((k) => names[k]))}</b>.` : "Meets every requirement.") + `<br><span class="soft">${kw(lowQ)} to ${kw(highQ)} kW if the heat transfer formula is off by 20${NB}%.</span>`;
+  const row = (good, name, value, limit) => `<tr class="${good ? "" : "no"}"><td><span class="mark" aria-hidden="true">${good ? "✓" : "✗"}</span>${name}</td><td><b>${value}</b></td><td>${limit}</td></tr>`;
+  $("checks").innerHTML = row(ok.heat, "Heat", `${(now.Q / 1000).toFixed(2)} kW`, "≥ 5 kW") + row(ok.air, "Air pressure loss", `${now.dpAir.toFixed(0)} Pa`, "≤ 200 Pa") + row(ok.liquid, "Coolant pressure loss", `${(now.dpLiq / 1000).toFixed(2)} kPa`, "≤ 20 kPa") + row(ok.length, "Length", `${mm[0].toFixed(0)} mm`, "≤ 500 mm") + row(ok.height, "Height", `${mm[1].toFixed(0)} mm`, "≤ 220 mm");
+  $("reset").disabled = Object.keys(START).every((k) => s[k] === START[k]); caption(); charts(s); stale = dirty = true;
+}
+function caption() { if (broken) return; const thin = now.hs.Re < 120 ? " The coolant now moves so slowly that the formula is outside the range it was fitted for." : "";
+  $("caption").textContent = { whole: "Drag to turn." + (showHeat ? " The metal is warmest where the coolant comes in and where the air leaves." : ""), apart: "The top layers lifted off: side plate, coolant layer, sheet, air layer, sheet. The stack below repeats them.", fins: "A 30 mm patch of one air layer above one coolant layer, sheet lifted. Every 6 mm the fin is cut and shifted by half a pitch, so the slow film along the metal has to start again." + (showHeat && spread ? ` Halfway up, the air fins are only ${spread.toFixed(1)}${NB}°C cooler than the sheets, so nearly all of each fin works.` : "") }[view] + thin; }
+function charts(s) {
+  const xs = Array.from({ length: 41 }, (_, i) => 0.1 + i * 0.01), at = (d) => xs.map((x) => rate(d, jobOf(s, x))), mine = at(design), changed = s.N !== START.N || s.W !== START.W || s.P !== START.P, drawn = changed ? at(DESIGN) : null;
+  const one = (id, get, limit, step, limitText, below) => { const [g, w, h] = fit2d($(id)), L = 42, B = 38, T = 10, Rr = 12, top = Math.ceil(Math.max(limit * 1.3, ...mine.map(get)) / step) * step, X = (x) => L + (w - L - Rr) * (x - 0.1) / 0.4, Y = (v) => T + (h - T - B) * (1 - v / top), tick = top / step > 6 ? step * Math.ceil(top / step / 5) : step;
+    g.font = "13px Segoe UI, system-ui, sans-serif"; g.textBaseline = "middle"; g.lineWidth = 1; for (let v = 0; v <= top + 1e-9; v += tick) { g.strokeStyle = css("--line"); g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(w - Rr, Y(v)); g.stroke(); g.fillStyle = css("--soft"); g.textAlign = "right"; g.fillText(v, L - 7, Y(v)); }
+    g.textAlign = "center"; for (const x of [0.1, 0.2, 0.3, 0.4, 0.5]) g.fillText(x.toFixed(1), Math.min(X(x), w - 12), h - B + 13); g.fillText("air flow, m³/s", (L + w - Rr) / 2, h - 7);
+    g.strokeStyle = css("--ink"); g.setLineDash([5, 4]); g.lineWidth = 1.3; g.beginPath(); g.moveTo(L, Y(limit)); g.lineTo(w - Rr, Y(limit)); g.stroke(); g.setLineDash([]);
+    const line = (d, col, wd) => { g.save(); g.beginPath(); g.rect(L, T - 2, w - L - Rr, h - T - B + 4); g.clip(); g.strokeStyle = css(col); g.lineWidth = wd; g.beginPath(); d.forEach((r, i) => g.lineTo(X(xs[i]), Y(get(r)))); g.stroke(); g.restore(); };
+    if (drawn) line(drawn, "--mid", 2); line(mine, "--a", 2.8); g.fillStyle = css("--a"); g.strokeStyle = css("--bg"); g.lineWidth = 2; g.beginPath(); g.arc(X(s.A), Y(get(now)), 6, 0, 7); g.fill(); g.stroke();
+    const tag = (t, x, y, col, al) => { g.textAlign = al; g.lineWidth = 4; g.lineJoin = "round"; g.strokeStyle = css("--bg"); g.strokeText(t, x, y); g.fillStyle = css(col); g.fillText(t, x, y); }; tag(limitText, below ? w - Rr : L + 6, Y(limit) + (below ? 11 : -10), "--ink", below ? "right" : "left");
+    if (drawn) { const y1 = Y(get(mine[36])), y2 = Y(get(drawn[36])), hi = y1 < y2; if (Math.abs(y1 - y2) > 7) { tag("yours", X(0.46), Math.max(T + 6, y1 + (hi ? -17 : 18)), "--a", "right"); tag("as drawn", X(0.46), Math.max(T + 6, y2 + (hi ? 18 : -17)), "--soft", "right"); } } };
+  one("c1", (r) => r.Q / 1000, 5, 1, "at least 5 kW", true); one("c2", (r) => r.dpAir, 200, 100, "at most 200 Pa", false);
+}
+function tick(ms) { const dt = Math.min(0.05, (ms - last) / 1000), goal = view === "apart" ? 1 : 0; last = ms; if (!broken) { if (apart !== goal) { apart = still ? goal : Math.max(0, Math.min(1, apart + Math.sign(goal - apart) * dt / 0.9)); dirty = true; } if (dirty) { dirty = false; render(); } } requestAnimationFrame(tick); }
+for (const k of Object.keys(START)) { $(k).value = START[k]; $(k).oninput = update; }
+$("reset").onclick = () => { for (const k of Object.keys(START)) $(k).value = START[k]; update(); };
+for (const b of document.querySelectorAll("[data-view]")) b.onclick = () => { const was = view; view = b.dataset.view; for (const o of document.querySelectorAll("[data-view]")) o.setAttribute("aria-pressed", o === b); if (was === "fins" || view === "fins") { stale = true; if (view === "fins") apart = 0; } caption(); dirty = true; };
+$("heat").onclick = () => { showHeat = !showHeat; $("heat").setAttribute("aria-pressed", showHeat); $("legend").style.visibility = showHeat ? "visible" : "hidden"; caption(); dirty = true; };
+const turn = (x, y) => { yaw += x; pitch = Math.max(-1.2, Math.min(1.35, pitch + y)); dirty = true; };
+$("unit").onpointerdown = (e) => { let x = e.clientX, y = e.clientY; const c = $("unit"); c.setPointerCapture(e.pointerId); c.onpointermove = (m) => { turn((x - m.clientX) * 0.009, (m.clientY - y) * 0.009); x = m.clientX; y = m.clientY; }; c.onpointerup = c.onpointercancel = () => { c.onpointermove = null; }; };
+$("unit").onkeydown = (e) => { const k = { ArrowLeft: [-0.12, 0], ArrowRight: [0.12, 0], ArrowUp: [0, 0.12], ArrowDown: [0, -0.12] }[e.key]; if (k) { e.preventDefault(); turn(...k); } };
+addEventListener("resize", () => { update(); }); matchMedia("(prefers-color-scheme: dark)").addEventListener("change", update);
+update(); (async () => { try { parts = readParts(await (await fetch("parts.json")).json()); setup(); requestAnimationFrame(tick); } catch (e) { console.error(e); picture(); } })();
+</script>
+</body>
+</html>
