@@ -1,0 +1,18 @@
+Dim swApp As Object
+Dim Part As Object
+Const ROOT = "C:\BrazeCore\"
+
+Sub main()
+    ' neutral STEP copies of every part and of the full assembly
+    Dim n As Variant, e As Long, w As Long, ok As Boolean, lf As Integer
+    Set swApp = Application.SldWorks
+    For Each n In Array("101", "102", "103", "104", "105", "106", "107", "108", "109", "110", "400")
+        Set Part = swApp.OpenDoc6(ROOT & "solidworks\USH-" & n & IIf(n = "400", ".SLDASM", ".SLDPRT"), IIf(n = "400", 2, 1), 1, "", e, w)
+        ok = Part.Extension.SaveAs(ROOT & "step\USH-" & n & ".STEP", 0, 1, Nothing, e, w)
+        lf = FreeFile
+        Open ROOT & "macros\log.txt" For Append As #lf
+        Print #lf, Format(Now, "hh:nn:ss") & " step " & n & " " & ok & " err " & e
+        Close #lf
+    Next n
+    swApp.CloseAllDocuments True
+End Sub

@@ -220,7 +220,7 @@ Sub NewDrw(num As String, ttl As String, mat As String, scl As String, sn As Dou
     Nt "MATERIAL" & vbLf & mat, 293, 32.5, 2.5
     Nt "SCALE" & vbLf & scl & "   (A3)", 353, 32.5, 2.5
     Nt "DRAWN BY" & vbLf & "Hemavardhan Juvvi", 233, 20.5, 2.5
-    Nt "DATE" & vbLf & "22-12-2026", 293, 20.5, 2.5
+    Nt "DATE" & vbLf & "23-12-2026", 293, 20.5, 2.5
     Nt "PROJECTION / UNITS" & vbLf & "First angle / mm", 353, 20.5, 2.5
     Part.EditSheet
     L "--- " & num & " sheet " & boolstatus
@@ -278,7 +278,7 @@ Sub D01()
     Dm "V", r, 245, 181.2, 0, 150, 0, 20, 15, 215
     Dm "V", r, 198, 18.7, 10, 150, 0, 20, 22, 170
     Dm "V", t, 140, 213.4, 42, 140, 213.4, -42, 290, 105
-    Nt "DESIGN DATA" & vbLf & "Duty 5.0 kW, rated 5.8 kW" & vbLf & "Coolant 50% ethylene glycol, 15 L/min, 65 C in" & vbLf & "Air 0.30 m3/s, 35 C in, 167 Pa core loss" & vbLf & "Design pressure 5 bar g, test 7.5 bar g" & vbLf & "Dry mass 4.85 kg", 320, 150, 3
+    Nt "DESIGN DATA" & vbLf & "Duty 5.0 kW, rated 5.8 kW" & vbLf & "Coolant 50% ethylene glycol, 15 L/min, 65 C in" & vbLf & "Air 0.30 m3/s, 35 C in, 167 Pa core loss" & vbLf & "Design pressure 5 bar g, test 7.5 bar g" & vbLf & "Dry mass 4.88 kg", 320, 150, 3
     Nt "NOTES" & vbLf & "1. Core vacuum brazed; tanks, hose barbs and rails TIG welded after brazing." & vbLf & "2. Leak test at 7.5 bar g under water, no bubbles in 5 min." & vbLf & "3. General tolerances ISO 2768-m." & vbLf & "4. Coolant in at the upper port, out at the lower port. Vent plug high, drain plug low.", 15, 42, 3
     SaveD "USH-D01"
 End Sub
@@ -340,11 +340,11 @@ Sub D03()
     Dm "V", w, 0, 106.7, 0, 0, -106.7, 0, 205, 190
     Dm "H", f, 0, -20, 42, 50.3, 78, 0, 155, 272
     Dm "H", f, 0, -20, 42, 48.3, -81, 0, 155, 108
-    Dm "V", r, 50, 82, 0, 42, -106.7, 0, 24, 200
+    Dm "V", r, 50, 85, 0, 42, -106.7, 0, 24, 200
     Dm "V", r, 48, -78, 0, 42, -106.7, 0, 30, 126
     Dm "L", w, 0, 106.7, 10, 0, 0, 0, 245, 272
-    Dm "D", r, 50, 77, -12, 0, 0, 0, 102, 250
-    Dm "D", r, 50, 65, -10, 0, 0, 0, 106, 225
+    Dm "D", r, 50, 79.14, -14.14, 0, 0, 0, 102, 250
+    Dm "D", r, 50, 65, -12, 0, 0, 0, 106, 225
     Dm "D", r, 48, -81, -7.07, 0, 0, 0, 106, 150
     Dm "D", r, 48, -88, -5, 0, 0, 0, 106, 128, "", "  (M10x1)"
     Dm "V", w, 0, 106.7, 10, 0, 103.7, 10, 285, 275
@@ -363,14 +363,14 @@ Sub D04()
     Set w = V("USH-108.SLDPRT", "*Left", 265, 215)
     Set i = V("USH-108.SLDPRT", "*Isometric", 360, 215, "", 1.5, 1, 3)
     Part.ForceRebuild3 False: Part.ViewZoomtofit2
-    Dm "H", f, -8.1, 9, 0, 45.1, 8.8, 0, 165, 262
-    Dm "H", f, -8.1, 9, 0, 0, 13, 0, 118, 252
-    Dm "H", f, 0, -13, 0, 4, -13, 0, 132, 175
-    Dm "D", r, 45, 5.66, 5.66, 0, 0, 0, 25, 250
-    Dm "D", r, 4, 9.9, -9.9, 0, 0, 0, 98, 255
-    Dm "D", r, 36, -7.78, -7.78, 0, 0, 0, 98, 178
-    Dm "D", w, -8, 7.07, 7.07, 0, 0, 0, 300, 250
-    Nt "USH-108 HOSE BARB, 19 mm (3/4 in) HOSE, 2 OFF", 15, 280, 3.5, True
+    Dm "H", f, -8.1, 11, 0, 45.1, 11.2, 0, 165, 262
+    Dm "H", f, -8.1, 11, 0, 0, 15.5, 0, 118, 252
+    Dm "H", f, 0, -15.5, 0, 4, -15.5, 0, 132, 175
+    Dm "D", r, 45, 7.07, 7.07, 0, 0, 0, 25, 250
+    Dm "D", r, 4, 12.02, -12.02, 0, 0, 0, 98, 255
+    Dm "D", r, 36, -9.9, -9.9, 0, 0, 0, 98, 178
+    Dm "D", w, -8, 8.49, 8.49, 0, 0, 0, 300, 250
+    Nt "USH-108 HOSE BARB, 25 mm (1 in) HOSE, 2 OFF", 15, 280, 3.5, True
     Set r = V("USH-109.SLDPRT", "*Right", 60, 105, "", 3, 1)
     Set f = V("USH-109.SLDPRT", "*Front", 135, 105, "", 3, 1)
     Set w = V("USH-109.SLDPRT", "*Left", 205, 105, "", 3, 1)

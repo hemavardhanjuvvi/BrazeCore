@@ -3,7 +3,7 @@
   "use strict";
   const DESIGN = { W: 0.300, D: 0.084, Nair: 14, bar: 0.008, sheet: 0.0008, side: 0.003, k: 167, air: { p: 0.0025, h: 0.0100, t: 0.00015, l: 0.006 }, liq: { p: 0.0030, h: 0.0030, t: 0.00020, l: 0.006 } };
   const JOB = { air: 0.30, coolant: 15, hot: 65, cold: 35 }; // m³/s at inlet density, L/min, °C, °C
-  const PORT = 0.016; // bore of the hose barbs. A port loses its dynamic pressure once entering and half of it leaving.
+  const PORT = 0.020; // bore of the hose barbs. A port loses its dynamic pressure once entering and half of it leaving.
   const LIMITS = { heat: 5000, air: 200, liquid: 20e3, size: [0.500, 0.220, 0.090] };
 
   // Fluid properties: polynomials in (T - 50) / 50 fitted to CoolProp from 10 to 95 °C, V viscosity, C specific heat, L conductivity, D density.

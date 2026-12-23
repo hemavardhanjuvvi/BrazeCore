@@ -155,16 +155,16 @@ Sub main()
     ' sketch x on a +X offset plane runs along -Z, sketch y along +Y
     Sk "PORT_SEAT"
     Part.SketchManager.AddToDB = True
-    Part.SketchManager.CreateCircleByRadius 0, 0.065, 0, 0.017
+    Part.SketchManager.CreateCircleByRadius 0, 0.065, 0, 0.02
     Part.SketchManager.AddToDB = False
     Def
     Set f = Ext(0.01, 11, True): f.Name = "Port boss"
     Sk "PORT_SEAT"
     Part.SketchManager.AddToDB = True
-    Part.SketchManager.CreateCircleByRadius 0, 0.065, 0, 0.01
+    Part.SketchManager.CreateCircleByRadius 0, 0.065, 0, 0.012
     Part.SketchManager.AddToDB = False
     Def
-    Cut(0.02).Name = "Port bore 20"
+    Cut(0.02).Name = "Port bore 24"
     Sk "PLUG_SEAT"
     Part.SketchManager.AddToDB = True
     Part.SketchManager.CreateCircleByRadius 0, -0.088, 0, 0.01
@@ -186,7 +186,7 @@ Sub main()
     Sk "Front Plane"
     Part.SketchManager.AddToDB = True
     Dim q As Variant
-    q = Array(-8, 8, -8, 10, 0, 10, 0, 14, 4, 14, 4, 11, 15, 9.5, 18, 9.5, 18, 11, 24, 9.5, 27, 9.5, 27, 11, 33, 9.5, 36, 9.5, 36, 11, 42, 9.5, 45, 9.5, 45, 8, -8, 8)
+    q = Array(-8, 10, -8, 12, 0, 12, 0, 17, 4, 17, 4, 14, 15, 12.5, 18, 12.5, 18, 14, 24, 12.5, 27, 12.5, 27, 14, 33, 12.5, 36, 12.5, 36, 14, 42, 12.5, 45, 12.5, 45, 10, -8, 10)
     For i = 0 To UBound(q) - 3 Step 2
         Part.SketchManager.CreateLine q(i) / 1000, q(i + 1) / 1000, 0, q(i + 2) / 1000, q(i + 3) / 1000, 0
     Next i
@@ -202,7 +202,7 @@ Sub main()
     Else
         f.Name = "Barb profile"
     End If
-    Fin "USH-108", "Hose barb, 19 mm hose, weld-on", "6061-T6 (SS)", 0.25, 0.45, 0.85
+    Fin "USH-108", "Hose barb, 25 mm hose, weld-on", "6061-T6 (SS)", 0.25, 0.45, 0.85
 
     ' PLUG
     L "--- plug"

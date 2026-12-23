@@ -100,10 +100,21 @@ def test_layer_by_layer_model_confirms_the_sizing():
 def test_inlet_jet_is_the_one_described_in_the_readme():
     p, hit, flows = layers.jet()
     assert flows.sum() == pytest.approx(sizing.rate()["mh"], rel=1e-6)
+    assert (round(p["v"], 2), round(p["dynamic"], -1), hit.sum()) == (0.80, 330, 2)
+    assert flows[hit].sum() / flows.sum() == pytest.approx(0.24, abs=0.005)
+    assert layers.solve(flows)["Q"] == pytest.approx(5760, abs=10)
+    assert layers.formulas_off() == pytest.approx(5090, abs=10)
+    assert layers.formulas_off() > sizing.Q_REQ
+    assert np.ptp(layers.split(0.2593, np.zeros(15), [8.4e-4, 3520, 0.41, 1030])) < 1e-9  # no jet, no difference
+
+
+def test_first_design_with_the_16_mm_bore_misses_the_heat():
+    p, hit, flows = layers.jet(layers.FIRST_BORE)
     assert (round(p["v"], 2), round(p["dynamic"], -1), hit.sum()) == (1.24, 800, 2)
     assert flows[hit].sum() / flows.sum() == pytest.approx(0.37, abs=0.005)
     assert layers.solve(flows)["Q"] == pytest.approx(5630, abs=10)
-    assert np.ptp(layers.split(0.2593, np.zeros(15), [8.4e-4, 3520, 0.41, 1030])) < 1e-9  # no jet, no difference
+    assert layers.formulas_off(layers.FIRST_BORE) == pytest.approx(4940, abs=10)
+    assert layers.formulas_off(layers.FIRST_BORE) < sizing.Q_REQ
 
 
 @needs_node

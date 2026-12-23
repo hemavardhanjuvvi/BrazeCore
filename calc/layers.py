@@ -9,7 +9,8 @@ import numpy as np
 import sizing as S
 from CoolProp.CoolProp import PropsSI
 
-BORE = 0.016  # hose barb bore, USH-D04
+BORE = 0.020  # hose barb bore, USH-D04
+FIRST_BORE = 0.016  # the first design, kept to show why the bore was widened
 PORT_Y = 0.1717  # height of the inlet port on the tank, USH-D03
 
 
@@ -101,17 +102,31 @@ def jet(bore=BORE, g=S.G):
     return p, hit, split(r["mh"], np.where(hit, p["dynamic"], 0.0), ph, g)
 
 
+def formulas_off(bore=BORE, heat=0.8, friction=0.8):
+    """Heat rejected, W, in the jet case when the fin formulas are wrong by these factors."""
+    osf = S.osf
+
+    def scaled(*args):
+        j, f = osf(*args)
+        return heat * j, friction * f
+
+    S.osf = scaled
+    try:
+        return solve(jet(bore)[2])["Q"]
+    finally:
+        S.osf = osf
+
+
 if __name__ == "__main__":
     r = S.rate()
-    even = solve()
-    p, hit, flows = jet()
-    worst = solve(flows)
     print(f"sizing.py, all layers alike        {r['Q']:7.0f} W")
-    print(f"layer by layer, even flow          {even['Q']:7.0f} W")
-    print(f"port: {p['v']:.2f} m/s, dynamic pressure {p['dynamic']:.0f} Pa, core loss {r['dp_liq']:.0f} Pa, both ports lose {p['loss']:.0f} Pa")
-    print(f"jet on {hit.sum()} layers: they take {flows[hit].sum() / flows.sum():.0%} of the flow, {flows[hit].mean() / flows.mean():.1f} x the mean; the others {flows[~hit].mean() / flows.mean():.2f} x")
-    print(f"layer by layer, worst case         {worst['Q']:7.0f} W")
-    print("coolant leaves the layers at", np.round(worst["out"], 1), "°C")
-    for bore in (0.020, 0.025):
-        q, h, f = jet(bore)
-        print(f"bore {bore * 1000:.0f} mm: {q['dynamic']:.0f} Pa, {solve(f)['Q']:.0f} W")
+    print(f"layer by layer, even flow          {solve()['Q']:7.0f} W")
+    for name, bore in (("first design", FIRST_BORE), ("design", BORE), ("wider still", 0.025)):
+        p, hit, flows = jet(bore)
+        worst = solve(flows)
+        print(f"\n{name}, {bore * 1000:.0f} mm bore")
+        print(f"port: {p['v']:.2f} m/s, dynamic pressure {p['dynamic']:.0f} Pa, core loss {r['dp_liq']:.0f} Pa, both ports lose {p['loss']:.0f} Pa, together {r['dp_liq'] + p['loss']:.0f} Pa")
+        print(f"jet on {hit.sum()} layers: they take {flows[hit].sum() / flows.sum():.0%} of the flow, {flows[hit].mean() / flows.mean():.1f} x the mean; the others {flows[~hit].mean() / flows.mean():.2f} x")
+        print(f"layer by layer, jet                {worst['Q']:7.0f} W")
+        print(f"the same, both formulas 20 % low   {formulas_off(bore):7.0f} W")
+        print("coolant leaves the layers at", np.round(worst["out"], 1), "°C")
