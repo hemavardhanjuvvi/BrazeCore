@@ -2,7 +2,7 @@
 
 A compact plate-fin heat exchanger, taken from a problem statement through thermal sizing and strength checks to a full SOLIDWORKS assembly and a drawing set.
 
-**Try it live: [hemu171.github.io/BrazeCore](https://hemu171.github.io/BrazeCore/).** Turn the unit in 3D, take it apart, and change the design while the sizing is worked out again.
+**Try it live: [hemavardhanjuvvi.github.io/BrazeCore](https://hemavardhanjuvvi.github.io/BrazeCore/).** Turn the unit in 3D, take it apart, and change the design while the sizing is worked out again.
 
 ![Assembly](images/assembly_iso.png)
 
