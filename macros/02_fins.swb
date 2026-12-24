@@ -281,6 +281,8 @@ End Function
 
 Sub main()
     Set swApp = Application.SldWorks
+    Dim tog As Boolean
+    tog = swApp.GetUserPreferenceToggle(8)  ' input dimension value: off while drawing, then as it was
     On Error GoTo bad
     If Not Ready() Then Exit Sub
     swApp.SetUserPreferenceToggle 8, False
@@ -288,8 +290,10 @@ Sub main()
     FinPart "USH-106", "Coolant offset strip fin", "Right Plane", -1, 0.003, 22, 0.003, 0.0002, 0.006, 50, 0.88, 0.5, 0.25
     FinPart "USH-105", "Air offset strip fin", "Front Plane", 1, 0.0025, 114, 0.01, 0.00015, 0.006, 14, 0.8, 0.84, 0.9
     swApp.CloseAllDocuments True
+    swApp.SetUserPreferenceToggle 8, tog
     L "done"
     Exit Sub
 bad:
+    swApp.SetUserPreferenceToggle 8, tog
     L "ERR " & Err.Number & " " & Err.Description
 End Sub

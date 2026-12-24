@@ -447,6 +447,8 @@ End Function
 
 Sub main()
     Set swApp = Application.SldWorks
+    Dim tog As Boolean
+    tog = swApp.GetUserPreferenceToggle(8)  ' input dimension value: off while drawing, then as it was
     On Error GoTo bad
     If Not Ready() Then Exit Sub
     swApp.SetUserPreferenceToggle 8, False
@@ -457,8 +459,10 @@ Sub main()
     Call D05
     Call D06
     swApp.CloseAllDocuments True
+    swApp.SetUserPreferenceToggle 8, tog
     L "done"
     Exit Sub
 bad:
+    swApp.SetUserPreferenceToggle 8, tog
     L "ERR " & Err.Number & " " & Err.Description
 End Sub

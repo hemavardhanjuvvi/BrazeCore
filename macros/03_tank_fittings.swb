@@ -146,6 +146,8 @@ End Function
 Sub main()
     Dim f As Object, i As Long
     Set swApp = Application.SldWorks
+    Dim tog As Boolean
+    tog = swApp.GetUserPreferenceToggle(8)  ' input dimension value: off while drawing, then as it was
     On Error GoTo bad
     If Not Ready() Then Exit Sub
     swApp.SetUserPreferenceToggle 8, False
@@ -268,8 +270,10 @@ Sub main()
     L "  faces " & Part.GetBodies2(0, False)(0).GetFaceCount
     Fin "USH-110", "Mounting rail", "5052-H32", 0.35, 0.37, 0.42
     swApp.CloseAllDocuments True
+    swApp.SetUserPreferenceToggle 8, tog
     L "done"
     Exit Sub
 bad:
+    swApp.SetUserPreferenceToggle 8, tog
     L "ERR " & Err.Number & " " & Err.Description
 End Sub

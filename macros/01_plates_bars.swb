@@ -145,6 +145,8 @@ End Function
 
 Sub main()
     Set swApp = Application.SldWorks
+    Dim tog As Boolean
+    tog = swApp.GetUserPreferenceToggle(8)  ' input dimension value: off while drawing, then as it was
     On Error GoTo bad
     If Not Ready() Then Exit Sub
     swApp.SetUserPreferenceToggle 8, False
@@ -168,8 +170,10 @@ Sub main()
     Pl "Top Plane", 0.003, "STACK"
     Fin "USH-104", "Coolant-side closing bar", "3003 Alloy", 0.55, 0.58, 0.62
     swApp.CloseAllDocuments True
+    swApp.SetUserPreferenceToggle 8, tog
     L "done"
     Exit Sub
 bad:
+    swApp.SetUserPreferenceToggle 8, tog
     L "ERR " & Err.Number & " " & Err.Description
 End Sub
