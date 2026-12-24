@@ -429,10 +429,26 @@ Sub D06()
     SaveD "USH-D06"
 End Sub
 
+Function Ready() As Boolean
+    ' the macro closes every open file; stop if that would lose unsaved work
+    Dim d As Object, st As String
+    Set d = swApp.GetFirstDocument
+    Do While Not d Is Nothing
+        If d.GetSaveFlag Then st = st & vbLf & d.GetTitle
+        Set d = d.GetNext
+    Loop
+    If st <> "" Then
+        MsgBox "This macro closes all open files. Save or close these first, then run it again:" & vbLf & st, vbExclamation
+        Exit Function
+    End If
+    swApp.CloseAllDocuments False
+    Ready = True
+End Function
+
 Sub main()
     Set swApp = Application.SldWorks
     On Error GoTo bad
-    swApp.CloseAllDocuments True
+    If Not Ready() Then Exit Sub
     swApp.SetUserPreferenceToggle 8, False
     Call D01
     Call D02

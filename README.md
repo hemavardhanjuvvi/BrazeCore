@@ -128,7 +128,7 @@ Limits are minimum annealed yield strengths, because brazing and welding remove 
 | `tools/` | Exports the CAD parts in the live page from the STEP file |
 | `macros/` | SOLIDWORKS macros that rebuild the parts, assemblies and drawings |
 
-Run the calculations with `pip install CoolProp`, then `python calc/sizing.py`, `python calc/layers.py` and `python calc/strength.py`. The tests need `pip install pytest CoolProp` and Node, then `pytest`. To rebuild the model, set `ROOT` at the top of each macro to a folder that contains empty `macros`, `solidworks`, `drawings`, `images` and `step` folders, then run them in number order. USH-D07 is drawn separately and is not produced by the macros.
+Run the calculations with `pip install CoolProp`, then `python calc/sizing.py`, `python calc/layers.py` and `python calc/strength.py`. The tests need `pip install pytest CoolProp` and Node, then `pytest`. To rebuild the model, set `ROOT` at the top of each macro to a folder that contains empty `macros`, `solidworks`, `drawings`, `images` and `step` folders, then run them in number order. They close every open file, so save your work first; they stop if they find unsaved changes. USH-D07 is drawn separately and is not produced by the macros.
 
 ## Reference
 

@@ -127,12 +127,28 @@ Sub Plate(num As String, desc As String, x As Double, z As Double, t As Double, 
     Fin num, desc, mat, IIf(t > 0.002, 0.85, 0.75), IIf(t > 0.002, 0.86, 0.76), IIf(t > 0.002, 0.88, 0.78)
 End Sub
 
+Function Ready() As Boolean
+    ' the macro closes every open file; stop if that would lose unsaved work
+    Dim d As Object, st As String
+    Set d = swApp.GetFirstDocument
+    Do While Not d Is Nothing
+        If d.GetSaveFlag Then st = st & vbLf & d.GetTitle
+        Set d = d.GetNext
+    Loop
+    If st <> "" Then
+        MsgBox "This macro closes all open files. Save or close these first, then run it again:" & vbLf & st, vbExclamation
+        Exit Function
+    End If
+    swApp.CloseAllDocuments False
+    Ready = True
+End Function
+
 Sub main()
     Dim f As Object, i As Long
     Set swApp = Application.SldWorks
     On Error GoTo bad
+    If Not Ready() Then Exit Sub
     swApp.SetUserPreferenceToggle 8, False
-    swApp.CloseAllDocuments True
     L "--- tank"
     ' TANK: rim on Right Plane, half round towards +X, mid height on Top Plane
     NewPart

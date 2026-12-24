@@ -263,11 +263,27 @@ Sub FinPart(num As String, desc As String, pln As String, sx As Double, p As Dou
     Fin num, desc, "3003 Alloy", r, g, b
 End Sub
 
+Function Ready() As Boolean
+    ' the macro closes every open file; stop if that would lose unsaved work
+    Dim d As Object, st As String
+    Set d = swApp.GetFirstDocument
+    Do While Not d Is Nothing
+        If d.GetSaveFlag Then st = st & vbLf & d.GetTitle
+        Set d = d.GetNext
+    Loop
+    If st <> "" Then
+        MsgBox "This macro closes all open files. Save or close these first, then run it again:" & vbLf & st, vbExclamation
+        Exit Function
+    End If
+    swApp.CloseAllDocuments False
+    Ready = True
+End Function
+
 Sub main()
     Set swApp = Application.SldWorks
     On Error GoTo bad
+    If Not Ready() Then Exit Sub
     swApp.SetUserPreferenceToggle 8, False
-    swApp.CloseAllDocuments True
     L "--- fins"
     FinPart "USH-106", "Coolant offset strip fin", "Right Plane", -1, 0.003, 22, 0.003, 0.0002, 0.006, 50, 0.88, 0.5, 0.25
     FinPart "USH-105", "Air offset strip fin", "Front Plane", 1, 0.0025, 114, 0.01, 0.00015, 0.006, 14, 0.8, 0.84, 0.9

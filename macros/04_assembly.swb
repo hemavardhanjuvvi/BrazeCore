@@ -230,13 +230,29 @@ Sub Flat(k As Object)
     M k, "Front Plane", Nothing, "Front Plane"
 End Sub
 
+Function Ready() As Boolean
+    ' the macro closes every open file; stop if that would lose unsaved work
+    Dim d As Object, st As String
+    Set d = swApp.GetFirstDocument
+    Do While Not d Is Nothing
+        If d.GetSaveFlag Then st = st & vbLf & d.GetTitle
+        Set d = d.GetNext
+    Loop
+    If st <> "" Then
+        MsgBox "This macro closes all open files. Save or close these first, then run it again:" & vbLf & st, vbExclamation
+        Exit Function
+    End If
+    swApp.CloseAllDocuments False
+    Ready = True
+End Function
+
 Sub main()
     Dim i As Long, e As Long
     Dim cf As Object, s1 As Object, s2 As Object, af As Object, b As Object, pb As Object, pt As Object, prev As Object, q As Object
     Dim co As Object, t1 As Object, t2 As Object
     Set swApp = Application.SldWorks
     On Error GoTo bad
-    swApp.CloseAllDocuments True
+    If Not Ready() Then Exit Sub
     For i = 101 To 110: OpenP "USH-" & i: Next i
 
     ' ---------- one repeating cell: coolant layer, sheet, air layer, sheet

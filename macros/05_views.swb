@@ -190,11 +190,27 @@ Function XStep(comps As Variant, dirPlane As String, dist As Double, rev As Bool
     If s Is Nothing Then L "  ! explode step failed " & comps(0)
 End Function
 
+Function Ready() As Boolean
+    ' the macro closes every open file; stop if that would lose unsaved work
+    Dim d As Object, st As String
+    Set d = swApp.GetFirstDocument
+    Do While Not d Is Nothing
+        If d.GetSaveFlag Then st = st & vbLf & d.GetTitle
+        Set d = d.GetNext
+    Loop
+    If st <> "" Then
+        MsgBox "This macro closes all open files. Save or close these first, then run it again:" & vbLf & st, vbExclamation
+        Exit Function
+    End If
+    swApp.CloseAllDocuments False
+    Ready = True
+End Function
+
 Sub main()
     Dim i As Long, e As Long, w As Long, k As Variant
     Set swApp = Application.SldWorks
     On Error GoTo bad
-    swApp.CloseAllDocuments True
+    If Not Ready() Then Exit Sub
     L "--- fins and tank"
     OpenP "USH-105": Shot "fin_air", 7: Close1 "fin_air_close", 0, 0, 0, 6
     OpenP "USH-106": Shot "fin_coolant", 7: Close1 "fin_coolant_close", 0, 0, 0, 5

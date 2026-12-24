@@ -2,10 +2,27 @@ Dim swApp As Object
 Dim Part As Object
 Const ROOT = "C:\BrazeCore\"
 
+Function Ready() As Boolean
+    ' the macro closes every open file; stop if that would lose unsaved work
+    Dim d As Object, st As String
+    Set d = swApp.GetFirstDocument
+    Do While Not d Is Nothing
+        If d.GetSaveFlag Then st = st & vbLf & d.GetTitle
+        Set d = d.GetNext
+    Loop
+    If st <> "" Then
+        MsgBox "This macro closes all open files. Save or close these first, then run it again:" & vbLf & st, vbExclamation
+        Exit Function
+    End If
+    swApp.CloseAllDocuments False
+    Ready = True
+End Function
+
 Sub main()
     ' neutral STEP copies of every part and of the full assembly
     Dim n As Variant, e As Long, w As Long, ok As Boolean, lf As Integer
     Set swApp = Application.SldWorks
+    If Not Ready() Then Exit Sub
     For Each n In Array("101", "102", "103", "104", "105", "106", "107", "108", "109", "110", "400")
         Set Part = swApp.OpenDoc6(ROOT & "solidworks\USH-" & n & IIf(n = "400", ".SLDASM", ".SLDPRT"), IIf(n = "400", 2, 1), 1, "", e, w)
         ok = Part.Extension.SaveAs(ROOT & "step\USH-" & n & ".STEP", 0, 1, Nothing, e, w)

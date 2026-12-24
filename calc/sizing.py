@@ -35,8 +35,8 @@ def osf(Re, s, h, t, l):
     f = 9.6243*Re**-0.7422*a**-0.1856*d**0.3053*g**-0.2659*(1+7.669e-8*Re**4.429*a**0.920*d**3.767*g**0.236)**0.1
     return j, f
 
-def side(fin, N, L, B, mdot, mu, cp, k, rho):
-    """L = flow length, B = open width across the fins."""
+def side(fin, N, L, B, mdot, mu, cp, k, rho, k_fin):
+    """L = flow length, B = open width across the fins, k = fluid conductivity, k_fin = metal conductivity."""
     p, H, t, l = fin["p"], fin["h"], fin["t"], fin["l"]
     s, h = p - t, H - t
     n = B/p                                   # fins across one layer
@@ -49,14 +49,14 @@ def side(fin, N, L, B, mdot, mu, cp, k, rho):
     j, f = osf(Re, s, h, t, l)
     Pr = mu*cp/k
     hc = j*Gm*cp/Pr**(2/3)
-    m  = sqrt(2*hc/(G["k"]*t)*(1 + t/l))
+    m  = sqrt(2*hc/(k_fin*t)*(1 + t/l))
     ef = tanh(m*h/2)/(m*h/2)
     eo = 1 - Af/A*(1 - ef)
     dp = 4*f*L/Dh*Gm**2/(2*rho)
     return dict(Ac=Ac, Dh=Dh, A=A, Af=Af, G=Gm, Re=Re, j=j, f=f, Pr=Pr, h=hc, eta_f=ef, eta_o=eo, dp=dp, s=s, hgap=h, V=Gm/rho)
 
-def geom():
-    g = G
+def geom(g=G):
+    """Stack height, m."""
     H = g["N_air"]*g["air"]["h"] + g["N_liq"]*g["liq"]["h"] + (g["N_air"]+g["N_liq"]-1)*g["t_sheet"] + 2*g["t_side"]
     return H
 
@@ -68,8 +68,8 @@ def rate(G_=G):
         Th, Tc = (T_h_in+To_h)/2, (T_c_in+To_c)/2
         ph = [PropsSI(x,"T",Th,"P",P_h,GLY) for x in ("V","C","L","D")]
         pc = [PropsSI(x,"T",Tc,"P",P_ATM,"Air") for x in ("V","C","L","D")]
-        hs = side(G_["liq"], G_["N_liq"], G_["W"], G_["D"]-2*G_["bar"], mh, *ph)
-        cs = side(G_["air"], G_["N_air"], G_["D"], G_["W"]-2*G_["bar"], mc, *pc)
+        hs = side(G_["liq"], G_["N_liq"], G_["W"], G_["D"]-2*G_["bar"], mh, *ph, k_fin=G_["k"])
+        cs = side(G_["air"], G_["N_air"], G_["D"], G_["W"]-2*G_["bar"], mc, *pc, k_fin=G_["k"])
         Aw = 2*G_["N_air"]*(G_["W"]-2*G_["bar"])*G_["D"]
         Rh, Rc, Rw = 1/(hs["eta_o"]*hs["h"]*hs["A"]), 1/(cs["eta_o"]*cs["h"]*cs["A"]), G_["t_sheet"]/(G_["k"]*Aw)
         UA = 1/(Rh+Rc+Rw)
@@ -80,12 +80,12 @@ def rate(G_=G):
         Q = eps*Cmin*(T_h_in-T_c_in)
         To_h, To_c = T_h_in-Q/Ch, T_c_in+Q/Cc
     # core entrance/exit loss, air side (sharp-edged, sigma from geometry)
-    sig = cs["Ac"]/(G_["W"]*geom()); ri=PropsSI("D","T",T_c_in,"P",P_ATM,"Air"); ro=PropsSI("D","T",To_c,"P",P_ATM,"Air")
+    sig = cs["Ac"]/(G_["W"]*geom(G_)); ri=PropsSI("D","T",T_c_in,"P",P_ATM,"Air"); ro=PropsSI("D","T",To_c,"P",P_ATM,"Air")
     Kc, Ke = 0.42*(1-sig**2)+0.4, (1-sig)**2
     g2=cs["G"]**2/(2*ri)
     dp_air = g2*((Kc+1-sig**2)+2*(ri/ro-1)+4*cs["f"]*G_["D"]/cs["Dh"]*ri/pc[3]-(1-sig**2-Ke)*ri/ro)
     return dict(Q=Q, To_h=To_h-273.15, To_c=To_c-273.15, UA=UA, NTU=NTU, eps=eps, Cr=Cr, mh=mh, mc=mc, Rh=Rh, Rc=Rc, Rw=Rw,
-                hot=hs, cold=cs, dp_air=dp_air, dp_liq=hs["dp"], sigma=sig, H=geom())
+                hot=hs, cold=cs, dp_air=dp_air, dp_liq=hs["dp"], sigma=sig, H=geom(G_))
 
 if __name__ == "__main__":
     r = rate()

@@ -33,6 +33,24 @@ def test_design_point_is_the_one_in_the_readme():
     assert (round(r["To_h"], 1), round(r["To_c"], 1)) == (58.6, 51.8)
 
 
+def test_rating_uses_the_design_it_is_given(monkeypatch):
+    core = copy.deepcopy(sizing.G)
+    core.update(N_air=20, N_liq=21, k=50.0)
+    got = sizing.rate(core)
+    assert got["H"] == pytest.approx(20 * 0.010 + 21 * 0.003 + 40 * 0.0008 + 2 * 0.003)
+    assert layers.coolant_layer(0.02, [8.4e-4, 3520, 0.41, 1030], core)["eta_f"] < layers.coolant_layer(0.02, [8.4e-4, 3520, 0.41, 1030])["eta_f"]
+    # Nothing may still be read from the default design.
+    monkeypatch.setattr(sizing, "G", None)
+    assert sizing.rate(core) == got
+
+
+def test_macros_never_discard_unsaved_files():
+    """Closing everything, unsaved work included, is only allowed after Ready() has found none."""
+    for f in sorted((ROOT / "macros").glob("*.swb")):
+        main = f.read_text().split("Sub main()")[1]
+        assert main.index("If Not Ready() Then Exit Sub") < main.index("CloseAllDocuments True"), f.name
+
+
 @needs_node
 def test_page_agrees_with_python_over_the_whole_slider_range(monkeypatch):
     rng, cases = random.Random(4), []
@@ -57,7 +75,6 @@ def test_page_agrees_with_python_over_the_whole_slider_range(monkeypatch):
         core = copy.deepcopy(sizing.G)
         core.update(W=c["W"], N_air=c["N"], N_liq=c["N"] + 1)
         core["air"]["p"] = c["p"]
-        monkeypatch.setattr(sizing, "G", core)
         monkeypatch.setattr(sizing, "T_h_in", c["hot"] + 273.15)
         monkeypatch.setattr(sizing, "T_c_in", c["cold"] + 273.15)
         monkeypatch.setattr(sizing, "V_h", c["coolant"] / 60000)

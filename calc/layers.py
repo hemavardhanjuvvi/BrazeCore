@@ -28,7 +28,7 @@ def port(rho, flow=None, bore=BORE):
 
 
 def coolant_layer(m, props, g=S.G):
-    return S.side(g["liq"], 1, g["W"], g["D"] - 2 * g["bar"], m, *props)
+    return S.side(g["liq"], 1, g["W"], g["D"] - 2 * g["bar"], m, *props, k_fin=g["k"])
 
 
 def split(total, extra, props, g=S.G):
